@@ -175,20 +175,35 @@ export default function Register() {
         setLoading(true);
         const tenantCode = localStorage.getItem('tenantCode') || '';
 
-        const rolesResponse = await fetchRoleData();
+        const rolesResponse = isUpdate ? null : await fetchRoleData();
         const rolesData = rolesResponse?.result ?? [];
         setRolesList(rolesData);
 
         // External flows provide their own form subtype. Keep the existing
         // registration form as the fallback for a normal account visit.
         const flow = localStorage.getItem(SHARED_KEYS.FLOW);
-        const response = flow
+        let response = flow
           ? await schemaRead(FORM_CONFIG.FLOW_TYPE, flow)
           : await schemaRead();
-        const fields = response?.result?.data?.fields?.result ?? [];
+
+        // `flow` is retained in local storage for post-login redirects. A
+        // tenant might not have a schema configured for that flow, though; in
+        // that case use the standard account-registration schema instead of
+        // leaving the account page unusable.
+        let fields = response?.result?.data?.fields?.result ?? [];
+        if (flow && fields.length === 0) {
+          console.warn(
+            `No schema fields found for flow "${flow}"; using the default registration schema.`
+          );
+          response = await schemaRead();
+          fields = response?.result?.data?.fields?.result ?? [];
+        }
+
         const meta = response?.result?.data?.fields?.meta ?? {};
         if (fields.length === 0) {
-          throw new Error('No form fields received from API');
+          throw new Error(
+            `No form fields received from API for tenant "${tenantCode}".`
+          );
         }
         setFormReadFields(fields);
 
@@ -205,9 +220,10 @@ export default function Register() {
             selectedRoleObj,
             rolesData,
             subrolesData,
-            i18n.language
+            i18n.language,
+            isUpdate
           );
-        if (subrolesData?.length === 0) {
+        if (!isUpdate && subrolesData?.length === 0) {
           delete schema.properties?.['Sub-Role'];
           delete uiSchema?.['Sub-Role'];
         }
@@ -563,6 +579,7 @@ export default function Register() {
                   }}
                   fieldIdMapping={fieldNameToFieldIdMapping}
                   isUpdate={isUpdate}
+                  profileFields={formReadFields}
                   prefilledFormData={prefilledFormData}
                   submitButtonText={translatePipe(
                     'saveAndContinue',

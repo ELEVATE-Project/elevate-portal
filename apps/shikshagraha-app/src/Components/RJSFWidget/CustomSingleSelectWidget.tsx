@@ -30,7 +30,8 @@ const CustomSingleSelectWidget = ({
   uiSchema,
   rawErrors = [],
   onSubrolesChange,
-}: WidgetProps & { onSubrolesChange?: (subroles: any[]) => void }) => {
+  disableRoleBehavior = false,
+}: WidgetProps & { onSubrolesChange?: (subroles: any[]) => void; disableRoleBehavior?: boolean }) => {
   // Enhanced options resolution
   const enumOptions: EnumOption[] = React.useMemo(() => {
     // 1. First check uiSchema options (most reliable)
@@ -92,7 +93,7 @@ const CustomSingleSelectWidget = ({
   const isDisabled = uiSchema?.['ui:disabled'] === true;
   const isEmptyOptionIncluded = schema?.allowEmptyOption || false;
   const lowerLabel = label?.toLowerCase();
-  const isRoleField = lowerLabel === 'role';
+  const isRoleField = !disableRoleBehavior && lowerLabel === 'role';
   const helperText = 'Please select a role.';
 
   // Filter out 'is a required property' messages
@@ -111,6 +112,8 @@ const CustomSingleSelectWidget = ({
     // Preserve reference object so label and externalId presence are maintained for submission
     const valueToPass = isRoleField
       ? selected
+      : disableRoleBehavior && selectedOption
+      ? { value: selectedOption.value, label: selectedOption.label, externalId: selectedOption._originalData?.externalId }
       : (selectedOption as any)?._originalData
       ? (selectedOption as any)._originalData
       : selectedOption && selectedOption.label !== selectedOption.value

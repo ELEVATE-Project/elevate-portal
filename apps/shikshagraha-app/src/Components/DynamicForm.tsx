@@ -48,6 +48,8 @@ import OTPDialog from './OTPDialog';
 import DynamicNotificationDialog from './DynamicNotificationDialog';
 import { getOrgId } from '@shared-lib';
 import { API_ENDPOINTS } from '../utils/API/APIEndpoints';
+import { getBaseUrl } from '../utils/API/APIEndpoints';
+import { translatePipe } from '../utils/translatePipe';
 import { Close } from '@mui/icons-material';
 import IconButton from '@mui/material/IconButton';
 import { useTranslation } from 'react-i18next';
@@ -79,11 +81,12 @@ const DynamicForm = ({
   onChange,
   fieldIdMapping,
   isUpdate = false,
+  profileFields = [],
   submitButtonText,
   primaryColor,
   secondaryColor,
 }: any) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const activePrimary =
     primaryColor ||
     (typeof window !== 'undefined'
@@ -102,6 +105,69 @@ const DynamicForm = ({
   const [formUiSchemaOriginal, setFormUiSchemaOriginal] = useState(uiSchema);
   const [formUiSchema, setFormUiSchema] = useState(uiSchema);
   const [formData, setFormData] = useState({});
+  const profileDataRef = useRef({});
+  const entityOptionsCache = useRef(new Map());
+  const dropdownFields = React.useMemo(
+    () => isUpdate ? profileFields.filter((field) => field.type === 'drop_down' && field.name) : [],
+    [isUpdate, profileFields]
+  );
+  const parentValues = JSON.stringify(dropdownFields.map((field) =>
+    field.dependsOn ? formData[field.dependsOn] : null
+  ));
+
+  useEffect(() => {
+    if (!isUpdate || !dropdownFields.length) return;
+    let cancelled = false;
+    const tenantId = localStorage.getItem('tenantCode') || '';
+    dropdownFields.forEach(async (field) => {
+      const parent = field.dependsOn && formData[field.dependsOn];
+      const parentId = parent && typeof parent === 'object'
+        ? (parent._id || parent.id || parent.value)
+        : parent;
+      if (field.dependsOn && !parentId) {
+        setFormUiSchema((prev) => ({ ...prev, [field.name]: {
+          ...prev[field.name], 'ui:options': { ...prev[field.name]?.['ui:options'], enumOptions: [] },
+          'ui:disabled': true,
+        } }));
+        return;
+      }
+      const url = field.dependsOn
+        ? `${getBaseUrl()}/entity-management/v1/entities/subEntityList/${encodeURIComponent(parentId)}?type=${encodeURIComponent(field.name)}`
+        : `${getBaseUrl()}/entity-management/v1/entities/entityListBasedOnEntityType?entityType=${encodeURIComponent(field.name)}`;
+      if (field.dependsOn) setFormUiSchema((prev) => ({ ...prev, [field.name]: {
+        ...prev[field.name], 'ui:disabled': true,
+        'ui:options': { ...prev[field.name]?.['ui:options'], enumOptions: [] },
+      } }));
+      try {
+        const cacheKey = `${tenantId}:${url}`;
+        let request = entityOptionsCache.current.get(cacheKey);
+        if (!request) {
+          request = fetch(url, { headers: { tenantId } }).then((response) => {
+            if (!response.ok) throw new Error(`Options request failed: ${response.status}`);
+            return response.json();
+          });
+          entityOptionsCache.current.set(cacheKey, request);
+          request.catch(() => entityOptionsCache.current.delete(cacheKey));
+        }
+        const body = await request;
+        const result = body?.result?.data ?? body?.result ?? [];
+        const options = (Array.isArray(result) ? result : []).map((item) => {
+          const value = item._id ?? item.id ?? item.value ?? item.externalId;
+          return { value, label: translatePipe(item.name ?? item.label, i18n.language, String(value)), _originalData: item };
+        }).filter((option) => option.value != null);
+        if (!cancelled) setFormUiSchema((prev) => ({ ...prev, [field.name]: {
+          ...prev[field.name], 'ui:disabled': field.isEditable === false,
+          'ui:options': { ...prev[field.name]?.['ui:options'], enumOptions: options },
+        } }));
+      } catch (error) {
+        console.error(`Unable to load options for ${field.name}:`, error);
+        if (!cancelled) setFormUiSchema((prev) => ({ ...prev, [field.name]: {
+          ...prev[field.name], 'ui:options': { ...prev[field.name]?.['ui:options'], enumOptions: [] },
+        } }));
+      }
+    });
+    return () => { cancelled = true; };
+  }, [isUpdate, dropdownFields, parentValues, i18n.language]);
   // Preserve the values loaded from profile-read so an account update only
   // validates fields the user actually changes.
   const initialProfileFormData = useRef<Record<string, any> | null>(null);
@@ -275,6 +341,7 @@ const DynamicForm = ({
       isMultiSelect: field.isMultiSelect,
       maxSelections: field.maxSelections,
       type: field.type,
+      fieldInputType: field.fieldInputType,
     };
   };
 
@@ -308,6 +375,9 @@ const DynamicForm = ({
       }
     }
     if (!value || value === '') return errors;
+    // Dropdown values are entity references, not text entered by the user.
+    // Text patterns and length limits cannot validate their IDs or objects.
+    if (isUpdate && constraints.fieldInputType === 'drop_down') return errors;
     if (constraints.minLength && String(value).length < constraints.minLength) {
       errors.push(
         `${fieldName} must be at least ${constraints.minLength} characters`
@@ -374,10 +444,8 @@ const DynamicForm = ({
         JSON.stringify(initialProfileFormData.current?.[fieldName] ?? null)
       );
     };
-    // A profile update may change just one value. Empty fields must not make
-    // Save & Continue unavailable. Likewise, profile values that were already
-    // present should not prevent saving an unrelated valid edit. A changed
-    // field with an invalid value still prevents submission.
+    // Existing invalid values do not block unrelated edits, but required
+    // editable fields must have values before the profile can be saved.
     const hasFieldErrors = enabledFieldNames.some(
       (fieldName) =>
         Boolean(fieldErrors[fieldName]) &&
@@ -388,7 +456,13 @@ const DynamicForm = ({
         validateFieldDynamically(fieldName, formData?.[fieldName]).length > 0 &&
         (!isUpdate || hasChangedFromInitialValue(fieldName))
     );
-    const hasMissingRequiredField = enabledFieldNames.some((fieldName) => {
+    const requiredFieldNames = isUpdate
+      ? Object.keys(formSchema.properties).filter((fieldName) => {
+          const field = profileFields.find((item) => item.name === fieldName);
+          return field?.isEditable !== false && formUiSchema?.[fieldName]?.['ui:widget'] !== 'hidden';
+        })
+      : enabledFieldNames;
+    const hasMissingRequiredField = requiredFieldNames.some((fieldName) => {
       const fieldSchema = formSchema.properties[fieldName];
       const isRequired =
         fieldSchema?.isRequired === true ||
@@ -399,7 +473,7 @@ const DynamicForm = ({
     return (
       hasFieldErrors ||
       hasFormErrors ||
-      (!isUpdate && hasMissingRequiredField)
+      hasMissingRequiredField
     );
   };
   const getRegistrationCode = (formData) => {
@@ -629,6 +703,7 @@ const DynamicForm = ({
         ...prev,
         ...prefilledFormData,
       }));
+      if (isUpdate) profileDataRef.current = { ...profileDataRef.current, ...prefilledFormData };
 
       if (isUpdate) {
         const userEmail = (
@@ -1351,6 +1426,23 @@ const DynamicForm = ({
         formSchema?.properties?.Udise || formSchema?.properties?.udise
       );
       let newFormData = { ...formData };
+      if (isUpdate) {
+        const changed = new Set([...new Set([...Object.keys(newFormData), ...Object.keys(profileDataRef.current)])].filter((key) =>
+          JSON.stringify(newFormData[key] ?? null) !== JSON.stringify(profileDataRef.current[key] ?? null)
+        ));
+        let added = true;
+        while (added) {
+          added = false;
+          dropdownFields.forEach((field) => {
+            if (field.dependsOn && changed.has(field.dependsOn) && !changed.has(field.name)) {
+              newFormData[field.name] = undefined;
+              changed.add(field.name);
+              added = true;
+            }
+          });
+        }
+        profileDataRef.current = newFormData;
+      }
       if (hasUdiseField && currentUdise === undefined) {
         formData.Udise = '';
         formData.udise = '';
@@ -1370,7 +1462,7 @@ const DynamicForm = ({
           School: '',
         };
       }
-      if (currentRole && currentRole !== prevRole) {
+      if (!isUpdate && currentRole && currentRole !== prevRole) {
         newFormData = {
           ...newFormData,
           'Sub-Role': undefined,
@@ -1462,7 +1554,7 @@ const DynamicForm = ({
         onChange({ formData: newFormData, errors: newErrors });
       }
     },
-    [onChange, checkUsernameAvailability, formSchema]
+    [onChange, checkUsernameAvailability, formSchema, isUpdate, dropdownFields]
   );
 
   const handleSubmit = ({ formData }: { formData: any }) => {
@@ -1645,6 +1737,7 @@ const DynamicForm = ({
       CustomSingleSelectWidget: (props) => (
         <CustomSingleSelectWidget
           {...props}
+          disableRoleBehavior={isUpdate}
           onSubrolesChange={(newSubroles) => {
             setSubroles(newSubroles);
             // Force update the form schema
@@ -1689,7 +1782,7 @@ const DynamicForm = ({
       ),
       CustomEmailWidget,
     }),
-    [handleFetchData, isRateLimited, rateLimitExpiry, countdownUpdate]
+    [handleFetchData, isRateLimited, rateLimitExpiry, countdownUpdate, isUpdate]
   );
 
   const validateForm = () => {
@@ -1765,11 +1858,11 @@ const DynamicForm = ({
         }
       });
 
-      const role = localStorage.getItem('role') || formData.Role;
-      if (role) updatePayload.professional_role = role;
-      const subRoles = getSubRoleExternalIds();
-      if (subRoles && subRoles.length > 0) {
-        updatePayload.professional_subroles = subRoles;
+      if (!dropdownFields.length) {
+        const role = localStorage.getItem('role') || formData.Role;
+        if (role) updatePayload.professional_role = role;
+        const subRoles = getSubRoleExternalIds();
+        if (subRoles && subRoles.length > 0) updatePayload.professional_subroles = subRoles;
       }
 
       const cleanedUpdatePayload = extractReferenceValues(updatePayload);

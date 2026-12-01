@@ -57,9 +57,22 @@ import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import OTPDialog from '../../Components/OTPDialog';
 import { Visibility, VisibilityOff } from '@mui/icons-material';
+import { translatePipe } from '../../utils/translatePipe';
+
+const displayProfileValue = (value, language) => {
+  if (value == null) return '';
+  if (Array.isArray(value)) {
+    return value.map((item) => displayProfileValue(item, language)).filter(Boolean).join(', ');
+  }
+  if (typeof value === 'object') {
+    const display = value.label ?? value.name ?? value.value ?? value.externalId ?? value._id ?? value.id;
+    return display === undefined ? translatePipe(value, language, '') : displayProfileValue(display, language);
+  }
+  return String(value);
+};
 
 export default function Profile({ params }: { params: { id: string } }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [profileData, setProfileData] = useState(null);
   const [userData, setUserData] = useState(null);
   const [locationDetails, setLocationDetails] = useState([]);
@@ -136,21 +149,18 @@ export default function Profile({ params }: { params: { id: string } }) {
           if (profileData) {
             setUserData(profileData);
             const mappedProfileArray = [
-              { label: 'State', value: profileData?.state?.label || '' },
-              { label: 'District', value: profileData?.district?.label || '' },
-              { label: 'Block', value: profileData?.block?.label || '' },
-              { label: 'Cluster', value: profileData?.cluster?.label || '' },
-              { label: 'School', value: profileData?.school?.label || '' },
+              { label: 'State', value: displayProfileValue(profileData?.state, i18n.language) },
+              { label: 'District', value: displayProfileValue(profileData?.district, i18n.language) },
+              { label: 'Block', value: displayProfileValue(profileData?.block, i18n.language) },
+              { label: 'Cluster', value: displayProfileValue(profileData?.cluster, i18n.language) },
+              { label: 'School', value: displayProfileValue(profileData?.school, i18n.language) },
               {
                 label: 'Professional Role',
-                value: profileData?.professional_role?.label || '',
+                value: displayProfileValue(profileData?.professional_role, i18n.language),
               },
               {
                 label: 'Professional Subrole',
-                value:
-                  profileData?.professional_subroles
-                    ?.map((sub) => sub.label)
-                    .join(', ') || '',
+                value: displayProfileValue(profileData?.professional_subroles, i18n.language),
               },
             ];
             console.log('Mapped profile array:', mappedProfileArray);
@@ -167,7 +177,7 @@ export default function Profile({ params }: { params: { id: string } }) {
 
     getProfileData();
     setIsAuthenticated(!!localStorage.getItem('accToken'));
-  }, [router]);
+  }, [router, i18n.language]);
 
   const handleMyCourses = async () => {
     const token = localStorage.getItem('accToken');
@@ -583,7 +593,7 @@ export default function Profile({ params }: { params: { id: string } }) {
                     }}
                     src={profileData?.image ?? ''}
                   >
-                    {(userData?.name?.charAt(0) ?? 'U').toUpperCase()}
+                    {(displayProfileValue(userData?.name, i18n.language).charAt(0) || 'U').toUpperCase()}
                   </Avatar>
                 </Grid>
                 <Grid item>
@@ -593,10 +603,10 @@ export default function Profile({ params }: { params: { id: string } }) {
                     color="#582E92"
                     fontWeight="bold"
                   >
-                    {userData?.name}
+                    {displayProfileValue(userData?.name, i18n.language)}
                   </Typography>
                   <Typography variant="subtitle1" textAlign="left" color="gray">
-                    {userData?.role}
+                    {displayProfileValue(userData?.role, i18n.language)}
                   </Typography>
                   {userData?.username && (
                     <Typography
