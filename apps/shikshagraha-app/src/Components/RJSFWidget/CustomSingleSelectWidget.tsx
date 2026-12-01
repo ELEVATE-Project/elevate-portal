@@ -109,7 +109,9 @@ const CustomSingleSelectWidget = ({
     );
 
     // Preserve reference object so label and externalId presence are maintained for submission
-    const valueToPass = (selectedOption as any)?._originalData
+    const valueToPass = isRoleField
+      ? selected
+      : (selectedOption as any)?._originalData
       ? (selectedOption as any)._originalData
       : selectedOption && selectedOption.label !== selectedOption.value
       ? {
