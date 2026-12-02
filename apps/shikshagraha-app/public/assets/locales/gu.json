@@ -42,6 +42,7 @@
   "noEnabledCards": "કોઈ સક્ષમ કાર્ડ ઉપલબ્ધ નથી",
   "loading": "લોડ થઈ રહ્યું છે...",
   "error": "ભૂલ આવી. કૃપા કરીને ફરી પ્રયાસ કરો.",
+  "fieldRequired": "{{field}} જરૂરી છે",
   "username": "વપરાશકર્તા નામ",
   "password": "પાસવર્ડ",
   "forgotPassword": "પાસવર્ડ ભૂલી ગયા?",

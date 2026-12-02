@@ -48,7 +48,6 @@ import OTPDialog from './OTPDialog';
 import DynamicNotificationDialog from './DynamicNotificationDialog';
 import { getOrgId } from '@shared-lib';
 import { API_ENDPOINTS } from '../utils/API/APIEndpoints';
-import { getBaseUrl } from '../utils/API/APIEndpoints';
 import { translatePipe } from '../utils/translatePipe';
 import { Close } from '@mui/icons-material';
 import IconButton from '@mui/material/IconButton';
@@ -121,9 +120,7 @@ const DynamicForm = ({
     const tenantId = localStorage.getItem('tenantCode') || '';
     dropdownFields.forEach(async (field) => {
       const parent = field.dependsOn && formData[field.dependsOn];
-      const parentId = parent && typeof parent === 'object'
-        ? (parent._id || parent.id || parent.value)
-        : parent;
+      const parentId = parent?._id;
       if (field.dependsOn && !parentId) {
         setFormUiSchema((prev) => ({ ...prev, [field.name]: {
           ...prev[field.name], 'ui:options': { ...prev[field.name]?.['ui:options'], enumOptions: [] },
@@ -132,8 +129,8 @@ const DynamicForm = ({
         return;
       }
       const url = field.dependsOn
-        ? `${getBaseUrl()}/entity-management/v1/entities/subEntityList/${encodeURIComponent(parentId)}?type=${encodeURIComponent(field.name)}`
-        : `${getBaseUrl()}/entity-management/v1/entities/entityListBasedOnEntityType?entityType=${encodeURIComponent(field.name)}`;
+        ? API_ENDPOINTS.subEntityList(parentId, field.name)
+        : API_ENDPOINTS.entityListByType(field.name);
       if (field.dependsOn) setFormUiSchema((prev) => ({ ...prev, [field.name]: {
         ...prev[field.name], 'ui:disabled': true,
         'ui:options': { ...prev[field.name]?.['ui:options'], enumOptions: [] },

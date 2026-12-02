@@ -17,16 +17,18 @@ const CustomMultiSelectWidget = ({
   value = [],
   required,
   label,
+  placeholder,
   onChange,
   schema,
   uiSchema,
+  rawErrors = [],
 }: WidgetProps) => {
   const enumOptions =
     uiSchema?.['ui:options']?.enumOptions ?? (options.enumOptions || []);
   const { t } = useTranslation();
   const lowerLabel = label?.toLowerCase();
   const isRoleField = lowerLabel === 'sub-role';
-  const helperText = ' Please select a sub role.';
+  const helperText = t('fieldRequired', { field: label });
 
   // Normalize array of reference objects or primitive string IDs
   const { ids: selectedValues, labelsMap: prefilledLabelsMap } = useMemo(
@@ -119,14 +121,14 @@ const CustomMultiSelectWidget = ({
     }
   };
 
-  const shouldShrinkLabel = open || selectedValues.length > 0;
+  const shouldShrinkLabel = open || selectedValues.length > 0 || Boolean(placeholder);
   const labelId = `${id}-label`;
 
   return (
     <FormControl
       fullWidth
       disabled={isDisabled}
-      error={false}
+      error={rawErrors.length > 0}
       sx={{
         '& .MuiOutlinedInput-notchedOutline > legend': {
           maxWidth: '0.01px',
@@ -165,7 +167,7 @@ const CustomMultiSelectWidget = ({
         }}
       >
         {label}
-        {isRoleField && <span style={{ color: 'red' }}>&nbsp;*</span>}
+        {required && <span style={{ color: 'red' }}>&nbsp;*</span>}
       </InputLabel>
 
       <Select
@@ -178,8 +180,10 @@ const CustomMultiSelectWidget = ({
         onOpen={() => setOpen(true)}
         onClose={() => setOpen(false)}
         onChange={handleChange}
+        displayEmpty
         renderValue={(selected: any) => {
           const arr = Array.isArray(selected) ? selected : [selected];
+          if (arr.length === 0) return placeholder || '';
           return arr
             .map((val) => {
               const strVal = String(val);
@@ -225,7 +229,7 @@ const CustomMultiSelectWidget = ({
             WebkitTouchCallout: 'none',
           },
         }}
-        error={false}
+        error={rawErrors.length > 0}
       >
         {effectiveEnumOptions.length > 1 &&
           maxSelections >= effectiveEnumOptions.length && (
@@ -261,7 +265,7 @@ const CustomMultiSelectWidget = ({
             </MenuItem>
           ))}
       </Select>
-      {helperText && selectedValues.length === 0 && (
+      {(rawErrors.length > 0 || (isRoleField && selectedValues.length === 0)) && (
         <FormHelperText
           sx={{
             color: 'red',
@@ -269,7 +273,9 @@ const CustomMultiSelectWidget = ({
             marginLeft: '0px',
           }}
         >
-          {helperText}
+          {rawErrors.length > 0
+            ? (rawErrors[0].toLowerCase().includes('required') ? t('fieldRequired', { field: label }) : rawErrors[0])
+            : helperText}
         </FormHelperText>
       )}
     </FormControl>
