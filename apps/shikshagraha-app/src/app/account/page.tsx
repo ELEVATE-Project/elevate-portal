@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { generateRJSFSchema } from '../../utils/generateSchemaFromAPI';
 import DynamicForm from '../../Components/DynamicForm';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -13,10 +13,9 @@ import {
   CircularProgress,
   CssBaseline,
   IconButton,
+  Alert,
 } from '@mui/material';
 import {
-  fetchRoleData,
-  getSubroles,
   schemaRead,
   fetchBranding,
 } from '../../services/LoginService';
@@ -64,33 +63,14 @@ export default function Register() {
   const [formSchema, setFormSchema] = useState<any>();
   const [uiSchema, setUiSchema] = useState<any>();
   const [loading, setLoading] = useState(true);
+  const [schemaError, setSchemaError] = useState(false);
   const queryRouter = useSearchParams();
 
-  const [isUpdate, setIsUpdate] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      const searchParams = new URL(window.location.href).searchParams;
-      const token =
-        searchParams.get(SHARED_KEYS.ACCESS_TOKEN) ||
-        searchParams.get(SHARED_KEYS.ACCESS_TOKEN_LEGACY) ||
-        searchParams.get(SHARED_KEYS.TOKEN) ||
-        localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN);
-      return !!token;
-    } catch {
-      return false;
-    }
-  });
   const [prefilledFormData, setPrefilledFormData] = useState<any>({});
   const [formReadFields, setFormReadFields] = useState<any[]>([]);
 
   useEffect(() => {
-    const params = extractAndStoreUrlParams();
-    const token =
-      params.accToken ||
-      localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN);
-    if (token) {
-      setIsUpdate(true);
-    }
+    extractAndStoreUrlParams();
     const queryLang = localStorage.getItem(SHARED_KEYS.PREFERRED_LANGUAGE);
     if (queryLang && i18n && typeof i18n.changeLanguage === 'function') {
       i18n.changeLanguage(queryLang);
@@ -102,9 +82,6 @@ export default function Register() {
   );
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [domain, setDomain] = useState<string>('');
-  const [rolesList, setRolesList] = useState<any[]>([]);
-  const [subRoles, setSubRoles] = useState<any[]>([]);
-  const previousRole = useRef<string | null>(null);
   const [displayName, setDisplayName] = useState('');
   const [tenantConfigured, setTenantConfigured] = useState(false);
 
@@ -173,56 +150,41 @@ export default function Register() {
       }
       try {
         setLoading(true);
+        setSchemaError(false);
         const tenantCode = localStorage.getItem('tenantCode') || '';
 
-        const rolesResponse = await fetchRoleData();
-        const rolesData = rolesResponse?.result ?? [];
-        setRolesList(rolesData);
-
-        // External flows provide their own form subtype. Keep the existing
-        // registration form as the fallback for a normal account visit.
+        // A supplied flow must use its own schema.
         const flow = localStorage.getItem(SHARED_KEYS.FLOW);
         const response = flow
           ? await schemaRead(FORM_CONFIG.FLOW_TYPE, flow)
           : await schemaRead();
+
         const fields = response?.result?.data?.fields?.result ?? [];
+
         const meta = response?.result?.data?.fields?.meta ?? {};
         if (fields.length === 0) {
-          throw new Error('No form fields received from API');
+          throw new Error(
+            `No form fields received from API for tenant "${tenantCode}".`
+          );
         }
         setFormReadFields(fields);
-
-        let subrolesData = [];
-        const selectedRoleObj = rolesData.find((role: any) => role.externalId);
-        if (selectedRoleObj) {
-          const subrolesResponse = await getSubroles(selectedRoleObj._id);
-          subrolesData = subrolesResponse.result ?? [];
-        }
 
         const { schema, uiSchema, fieldNameToFieldIdMapping } =
           generateRJSFSchema(
             fields,
-            selectedRoleObj,
-            rolesData,
-            subrolesData,
-            i18n.language
+            '',
+            undefined,
+            undefined,
+            i18n.language,
+            true
           );
-        if (subrolesData?.length === 0) {
-          delete schema.properties?.['Sub-Role'];
-          delete uiSchema?.['Sub-Role'];
+        if (uiSchema.Username) {
+          uiSchema.Username['ui:readonly'] = true;
+          uiSchema.Username['ui:disabled'] = true;
         }
-
-        if (isUpdate) {
-          if (uiSchema) {
-            if (uiSchema.Username) {
-              uiSchema.Username['ui:readonly'] = true;
-              uiSchema.Username['ui:disabled'] = true;
-            }
-            if (uiSchema.username) {
-              uiSchema.username['ui:readonly'] = true;
-              uiSchema.username['ui:disabled'] = true;
-            }
-          }
+        if (uiSchema.username) {
+          uiSchema.username['ui:readonly'] = true;
+          uiSchema.username['ui:disabled'] = true;
         }
 
         const registrationCodeConfig = meta.registration_code;
@@ -238,6 +200,7 @@ export default function Register() {
         setFieldNameToFieldIdMapping(fieldNameToFieldIdMapping);
       } catch (error) {
         console.error('Error fetching schema:', error);
+        setSchemaError(true);
       } finally {
         setLoading(false);
       }
@@ -245,12 +208,12 @@ export default function Register() {
 
     fetchSchema();
     setIsAuthenticated(!!localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN));
-  }, [tenantConfigured, isUpdate, i18n.language]);
+  }, [tenantConfigured, i18n.language]);
 
   // In update mode, read the saved profile after the schema is available so
   // DynamicForm can preserve immutable fields and submit only valid changes.
   useEffect(() => {
-    if (!isUpdate || formReadFields.length === 0) return;
+    if (formReadFields.length === 0) return;
     const token = localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN);
     if (!token) return;
 
@@ -289,7 +252,7 @@ export default function Register() {
     };
 
     loadProfile();
-  }, [isUpdate, formReadFields]);
+  }, [formReadFields]);
 
   const handleSubmit = ({ formData }: any) => {
     setFormData(formData);
@@ -503,7 +466,13 @@ export default function Register() {
               </Box>
             )}
 
-            {formSchema && (
+            {!loading && schemaError && (
+              <Alert severity="error">
+                {translatePipe('error', i18n.language, 'An error occurred. Please try again.')}
+              </Alert>
+            )}
+
+            {!loading && !schemaError && formSchema && (
               <Box
                 sx={{
                   width: '100%',
@@ -562,7 +531,8 @@ export default function Register() {
                     setFormData(formData);
                   }}
                   fieldIdMapping={fieldNameToFieldIdMapping}
-                  isUpdate={isUpdate}
+                  isUpdate
+                  profileFields={formReadFields}
                   prefilledFormData={prefilledFormData}
                   submitButtonText={translatePipe(
                     'saveAndContinue',

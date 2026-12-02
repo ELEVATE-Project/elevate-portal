@@ -25,12 +25,14 @@ const CustomSingleSelectWidget = ({
   value = '',
   required,
   label,
+  placeholder,
   onChange,
   schema,
   uiSchema,
   rawErrors = [],
   onSubrolesChange,
-}: WidgetProps & { onSubrolesChange?: (subroles: any[]) => void }) => {
+  disableRoleBehavior = false,
+}: WidgetProps & { onSubrolesChange?: (subroles: any[]) => void; disableRoleBehavior?: boolean }) => {
   // Enhanced options resolution
   const enumOptions: EnumOption[] = React.useMemo(() => {
     // 1. First check uiSchema options (most reliable)
@@ -92,8 +94,7 @@ const CustomSingleSelectWidget = ({
   const isDisabled = uiSchema?.['ui:disabled'] === true;
   const isEmptyOptionIncluded = schema?.allowEmptyOption || false;
   const lowerLabel = label?.toLowerCase();
-  const isRoleField = lowerLabel === 'role';
-  const helperText = 'Please select a role.';
+  const isRoleField = !disableRoleBehavior && lowerLabel === 'role';
 
   // Filter out 'is a required property' messages
   const displayErrors = rawErrors.filter(
@@ -111,6 +112,8 @@ const CustomSingleSelectWidget = ({
     // Preserve reference object so label and externalId presence are maintained for submission
     const valueToPass = isRoleField
       ? selected
+      : disableRoleBehavior && selectedOption
+      ? { _id: selectedOption._originalData?._id, value: selectedOption.value, label: selectedOption.label, externalId: selectedOption._originalData?.externalId }
       : (selectedOption as any)?._originalData
       ? (selectedOption as any)._originalData
       : selectedOption && selectedOption.label !== selectedOption.value
@@ -168,12 +171,12 @@ const CustomSingleSelectWidget = ({
 
     // Show helper text for role field when no value is selected
     if (isRoleField && !selectedId) {
-      return helperText;
+      return t('fieldRequired', { field: label });
     }
 
     // Show required field message for other fields when no value is selected
     if (required && !selectedId) {
-      return `${label} is required`;
+      return t('fieldRequired', { field: label });
     }
 
     return '';
@@ -183,7 +186,7 @@ const CustomSingleSelectWidget = ({
     return getHelperText() !== '';
   };
 
-  const shouldShrinkLabel = open || Boolean(selectedId);
+  const shouldShrinkLabel = open || Boolean(selectedId) || Boolean(placeholder);
   const labelId = `${id}-label`;
 
   return (
@@ -227,14 +230,8 @@ const CustomSingleSelectWidget = ({
           },
         }}
       >
-        {isRoleField ? (
-          <>
-            {label}
-            <span style={{ color: 'red' }}> *</span>
-          </>
-        ) : (
-          label
-        )}
+        {label}
+        {required && <span style={{ color: 'red' }}> *</span>}
       </InputLabel>
 
       <Select
@@ -248,7 +245,7 @@ const CustomSingleSelectWidget = ({
         label={label}
         renderValue={(selected) => {
           if (!selected) {
-            return isEmptyOptionIncluded ? <em>{t('FORM.Select')}</em> : '';
+            return placeholder || (isEmptyOptionIncluded ? <em>{t('FORM.Select')}</em> : '');
           }
           const found = effectiveEnumOptions.find(
             (opt: EnumOption) => String(opt.value) === String(selected)

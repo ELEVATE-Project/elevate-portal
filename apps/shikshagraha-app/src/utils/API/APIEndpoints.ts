@@ -27,6 +27,10 @@ export const API_ENDPOINTS = {
   get sendForgetOtp() { return `${getBaseUrl()}/user/v1/account/generateOtp`; },
   get deleteAccount() { return `${getBaseUrl()}/user/v1/account/delete`; },
   get roleRead() { return `${getBaseUrl()}/entity-management/v1/entities/entityListBasedOnEntityType?entityType=professional_role`; },
+  entityListByType: (entityType: string) =>
+    `${getBaseUrl()}/entity-management/v1/entities/entityListBasedOnEntityType?entityType=${encodeURIComponent(entityType)}`,
+  subEntityList: (parentEntityId: string, entityType: string) =>
+    `${getBaseUrl()}/entity-management/v1/entities/subEntityList/${encodeURIComponent(parentEntityId)}?type=${encodeURIComponent(entityType)}`,
   get userCreate() { return `${getBaseUrl()}/interface/v1/account/create`; },
   get tenantRead() { return `${getBaseUrl()}/user/v1/public/branding`; },
   checkUser: (email: string) =>

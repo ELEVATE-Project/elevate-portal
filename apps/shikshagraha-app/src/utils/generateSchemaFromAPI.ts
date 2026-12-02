@@ -14,7 +14,8 @@ export const generateRJSFSchema = (
   rolesValue: string,
   rolesData?: any[],
   subrolesData?: SubroleData,
-  language = 'en'
+  language = 'en',
+  isUpdate = false
 ) => {
   // Convert backend field definitions into RJSF schema/UI schema pairs while
   // retaining translation, required-field, and server editability rules.
@@ -43,6 +44,7 @@ export const generateRJSFSchema = (
         label,
         type,
         isRequired,
+        required,
         placeholder,
         pattern,
         policyMsg,
@@ -62,7 +64,7 @@ export const generateRJSFSchema = (
         fieldInputType: type,
       };
       // Handle Role field
-      if (name === 'Role') {
+      if (!isUpdate && name === 'Role') {
         if (!rolesData || !rolesData.length) {
           console.error('Missing or empty rolesData for Role field');
           return;
@@ -104,7 +106,7 @@ export const generateRJSFSchema = (
       }
 
       // Handle Sub-Role field
-      if (name === 'Sub-Role') {
+      if (!isUpdate && name === 'Sub-Role') {
         // Make it an array type for multiselect
         fieldSchema.type = 'array';
         fieldSchema.items = {
@@ -157,18 +159,17 @@ export const generateRJSFSchema = (
 
         if (isMultiSelect) {
           fieldSchema.items = {
-            type: 'drop_down',
-            enum: enumValues,
-            enumNames: enumNames,
+            type: isUpdate ? ['string', 'object'] : 'drop_down',
+            ...(!isUpdate ? { enum: enumValues, enumNames } : {}),
           };
           fieldSchema.uniqueItems = true;
-        } else {
+        } else if (!isUpdate) {
           fieldSchema.enum = enumValues;
         }
       }
 
       // Handle pattern
-      if (pattern) {
+      if (pattern && !(isUpdate && type === 'drop_down')) {
         fieldSchema.pattern = pattern;
       }
       if (policyMsg) {
@@ -176,9 +177,10 @@ export const generateRJSFSchema = (
       }
       const fieldIsRequired =
         isRequired ||
+        (isUpdate && required === true) ||
         (validation &&
           typeof validation === 'object' &&
-          validation.isRequired === true);
+          (validation.isRequired === true || (isUpdate && validation.required === true)));
       fieldSchema.isRequired = fieldIsRequired;
       if (fieldIsRequired) schema.required.push(name);
       schema.properties[name] = fieldSchema;
