@@ -19,14 +19,15 @@ import {
   schemaRead,
   fetchBranding,
 } from '../../services/LoginService';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { extractAndStoreUrlParams } from '../../utils/Helper';
 import { API_ENDPOINTS } from '../../utils/API/APIEndpoints';
 import { FORM_CONFIG } from '../../constants/form';
 import { SHARED_KEYS } from '../../constants/sharedKeys';
+import { ROUTES } from '../../constants/routes';
 import { translatePipe } from '../../utils/translatePipe';
-import { toPascalCase } from '../../utils/stringUtils';
+import { keepAlphanumericAndUnderscore, toPascalCase } from '../../utils/stringUtils';
 
 const normaliseFieldKey = (value: unknown) =>
   String(value ?? '')
@@ -65,22 +66,29 @@ export default function Register() {
   const [loading, setLoading] = useState(true);
   const [schemaError, setSchemaError] = useState(false);
   const queryRouter = useSearchParams();
+  const router = useRouter();
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   const [prefilledFormData, setPrefilledFormData] = useState<any>({});
   const [formReadFields, setFormReadFields] = useState<any[]>([]);
 
   useEffect(() => {
     extractAndStoreUrlParams();
+    const token = localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN)?.trim();
+    setIsAuthenticated(Boolean(token));
+    if (!token) {
+      router.replace(ROUTES.LOGIN);
+      return;
+    }
     const queryLang = localStorage.getItem(SHARED_KEYS.PREFERRED_LANGUAGE);
     if (queryLang && i18n && typeof i18n.changeLanguage === 'function') {
       i18n.changeLanguage(queryLang);
     }
-  }, [queryRouter, i18n]);
+  }, [queryRouter, i18n, router]);
   const [formData, setFormData] = useState();
   const [fieldNameToFieldIdMapping, setFieldNameToFieldIdMapping] = useState(
     {}
   );
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [domain, setDomain] = useState<string>('');
   const [displayName, setDisplayName] = useState('');
   const [tenantConfigured, setTenantConfigured] = useState(false);
@@ -145,7 +153,7 @@ export default function Register() {
   useEffect(() => {
     const fetchSchema = async () => {
       // Wait for tenant configuration to complete
-      if (!tenantConfigured) {
+      if (!tenantConfigured || !isAuthenticated) {
         return;
       }
       try {
@@ -155,8 +163,12 @@ export default function Register() {
 
         // A supplied flow must use its own schema.
         const flow = localStorage.getItem(SHARED_KEYS.FLOW);
+        const schemaType = flow ? keepAlphanumericAndUnderscore(flow) : undefined;
+        if (flow && !schemaType) {
+          throw new Error('Flow contains no valid schema type characters.');
+        }
         const response = flow
-          ? await schemaRead(FORM_CONFIG.FLOW_TYPE, flow)
+          ? await schemaRead(schemaType, FORM_CONFIG.DEFAULT_SUB_TYPE)
           : await schemaRead();
 
         const fields = response?.result?.data?.fields?.result ?? [];
@@ -207,13 +219,12 @@ export default function Register() {
     };
 
     fetchSchema();
-    setIsAuthenticated(!!localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN));
-  }, [tenantConfigured, i18n.language]);
+  }, [tenantConfigured, isAuthenticated, i18n.language]);
 
   // In update mode, read the saved profile after the schema is available so
   // DynamicForm can preserve immutable fields and submit only valid changes.
   useEffect(() => {
-    if (formReadFields.length === 0) return;
+    if (!isAuthenticated || formReadFields.length === 0) return;
     const token = localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN);
     if (!token) return;
 
@@ -252,7 +263,7 @@ export default function Register() {
     };
 
     loadProfile();
-  }, [formReadFields]);
+  }, [isAuthenticated, formReadFields]);
 
   const handleSubmit = ({ formData }: any) => {
     setFormData(formData);
@@ -317,6 +328,8 @@ export default function Register() {
       },
     },
   });
+
+  if (!isAuthenticated) return null;
 
   return (
     <ThemeProvider theme={theme}>
