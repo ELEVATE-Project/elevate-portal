@@ -39,25 +39,12 @@ export function middleware(request: NextRequest) {
   const url = request.nextUrl.clone();
   const { pathname } = request.nextUrl;
 
-  const accToken = request.cookies.get('accToken');
-  const redirectUrl = request.nextUrl.searchParams.get('redirectUrl');
-
-  if ((pathname === '/' || pathname === '/login') && accToken && !redirectUrl) {
-    return NextResponse.redirect(new URL(ROUTES.HOME, request.url));
-  }
-
-  if (pathname.startsWith(ROUTES.HOME) && !accToken) {
-    return NextResponse.redirect(new URL(ROUTES.LOGIN, request.url));
-  }
-
+  // Browser tokens and URL handoffs are initialized by the shared AuthGuard.
+  // Middleware handles route availability and MFE rewrites, not login state.
   const disabledPaths = getDisabledPaths();
 
 
   if (disabledPaths.size > 0 && isDisabled(pathname, disabledPaths)) {
-    if (!accToken && pathname !== ROUTES.LOGIN) {
-      return NextResponse.redirect(new URL(ROUTES.LOGIN, request.url));
-    }
-
     const mfeRedirect = getEnvValue('NEXT_PUBLIC_MFE_REDIRECT_URL')?.trim();
     if (mfeRedirect) {
       return NextResponse.redirect(new URL(mfeRedirect, request.url));

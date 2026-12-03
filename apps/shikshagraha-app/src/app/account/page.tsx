@@ -19,15 +19,14 @@ import {
   schemaRead,
   fetchBranding,
 } from '../../services/LoginService';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
-import { extractAndStoreUrlParams } from '../../utils/Helper';
+import { handleUnauthorizedError } from '../../utils/Helper';
 import { API_ENDPOINTS } from '../../utils/API/APIEndpoints';
 import { FORM_CONFIG } from '../../constants/form';
 import { SHARED_KEYS } from '../../constants/sharedKeys';
-import { ROUTES } from '../../constants/routes';
 import { translatePipe } from '../../utils/translatePipe';
-import { keepAlphanumericAndUnderscore, toPascalCase } from '../../utils/stringUtils';
+import { keepAllowedCharacters, toPascalCase } from '../../utils/stringUtils';
 
 const normaliseFieldKey = (value: unknown) =>
   String(value ?? '')
@@ -66,25 +65,16 @@ export default function Register() {
   const [loading, setLoading] = useState(true);
   const [schemaError, setSchemaError] = useState(false);
   const queryRouter = useSearchParams();
-  const router = useRouter();
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   const [prefilledFormData, setPrefilledFormData] = useState<any>({});
   const [formReadFields, setFormReadFields] = useState<any[]>([]);
 
   useEffect(() => {
-    extractAndStoreUrlParams();
-    const token = localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN)?.trim();
-    setIsAuthenticated(Boolean(token));
-    if (!token) {
-      router.replace(ROUTES.LOGIN);
-      return;
-    }
     const queryLang = localStorage.getItem(SHARED_KEYS.PREFERRED_LANGUAGE);
     if (queryLang && i18n && typeof i18n.changeLanguage === 'function') {
       i18n.changeLanguage(queryLang);
     }
-  }, [queryRouter, i18n, router]);
+  }, [queryRouter, i18n]);
   const [formData, setFormData] = useState();
   const [fieldNameToFieldIdMapping, setFieldNameToFieldIdMapping] = useState(
     {}
@@ -153,7 +143,7 @@ export default function Register() {
   useEffect(() => {
     const fetchSchema = async () => {
       // Wait for tenant configuration to complete
-      if (!tenantConfigured || !isAuthenticated) {
+      if (!tenantConfigured) {
         return;
       }
       try {
@@ -163,7 +153,7 @@ export default function Register() {
 
         // A supplied flow must use its own schema.
         const flow = localStorage.getItem(SHARED_KEYS.FLOW);
-        const schemaType = flow ? keepAlphanumericAndUnderscore(flow) : undefined;
+        const schemaType = flow ? keepAllowedCharacters(flow) : undefined;
         if (flow && !schemaType) {
           throw new Error('Flow contains no valid schema type characters.');
         }
@@ -219,12 +209,12 @@ export default function Register() {
     };
 
     fetchSchema();
-  }, [tenantConfigured, isAuthenticated, i18n.language]);
+  }, [tenantConfigured, i18n.language]);
 
   // In update mode, read the saved profile after the schema is available so
   // DynamicForm can preserve immutable fields and submit only valid changes.
   useEffect(() => {
-    if (!isAuthenticated || formReadFields.length === 0) return;
+    if (formReadFields.length === 0) return;
     const token = localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN);
     if (!token) return;
 
@@ -237,8 +227,10 @@ export default function Register() {
             'X-auth-token': token,
           },
         });
+        if (handleUnauthorizedError(undefined, response)) return;
         if (response.ok) {
           const data = await response.json();
+          if (handleUnauthorizedError(data)) return;
           const profile = data?.result?.response || data?.result;
           if (profile) {
             const prefilled = formReadFields.reduce(
@@ -263,7 +255,7 @@ export default function Register() {
     };
 
     loadProfile();
-  }, [isAuthenticated, formReadFields]);
+  }, [formReadFields]);
 
   const handleSubmit = ({ formData }: any) => {
     setFormData(formData);
@@ -328,8 +320,6 @@ export default function Register() {
       },
     },
   });
-
-  if (!isAuthenticated) return null;
 
   return (
     <ThemeProvider theme={theme}>

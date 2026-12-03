@@ -24,7 +24,6 @@ import {
   getUserDataFromLocal,
   navigateToMitraURL,
   checkUserAcceptedTerms,
-  extractAndStoreUrlParams,
 } from '../../utils/Helper';
 import {
   ContentLoader,
@@ -52,15 +51,6 @@ export default function Home() {
   }, [router]);
 
   const initializeHomePage = async () => {
-    if (!isUserAuthenticated()) {
-      handleUnauthenticatedUser();
-      const accToken = localStorage.getItem(AppConst.STORAGE_KEYS.ACCESS_TOKEN);
-      if (!accToken) {
-        router.replace(AppConst.NAVIGATION.REDIRECTING);
-      }
-      return;
-    }
-
     const hasTnC = typeof window !== 'undefined' && localStorage.getItem(SHARED_KEYS.TERMS_ENABLED) === 'true';
     let tcAccepted = typeof window !== 'undefined' && localStorage.getItem(SHARED_KEYS.TERMS_ACCEPTED) === 'true';
     if (hasTnC && !tcAccepted) {
@@ -86,21 +76,6 @@ export default function Home() {
     } finally {
       handleLoadingCompletion();
     }
-  };
-
-  const isUserAuthenticated = () => {
-    if (typeof window !== 'undefined') {
-      extractAndStoreUrlParams();
-    }
-    return (
-      !!localStorage.getItem(AppConst.STORAGE_KEYS.ACCESS_TOKEN) ||
-      !!localStorage.getItem('accToken')
-    );
-  };
-
-  const handleUnauthenticatedUser = () => {
-    clearAllCookies();
-    router.replace(AppConst.NAVIGATION.HOME);
   };
 
   const setLoadingStates = (isLoading: boolean) => {
@@ -273,13 +248,6 @@ export default function Home() {
   const clearUserData = () => {
     localStorage.removeItem(AppConst.STORAGE_KEYS.ACCESS_TOKEN);
     localStorage.clear();
-  };
-
-  const clearAllCookies = () => {
-    document.cookie.split(';').forEach((cookie) => {
-      const name = cookie.split('=')[0].trim();
-      document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;`;
-    });
   };
 
   const getUserFirstName = () => {

@@ -18,7 +18,6 @@ import {
   performRedirect,
   checkUserAcceptedTerms,
   updateUserAcceptedTerms,
-  extractAndStoreUrlParams,
 } from '../../utils/Helper';
 import { useTranslation } from 'react-i18next';
 import { getTermsI18nText } from '../../constants/languages';
@@ -179,13 +178,7 @@ function TermsAndConditionsContent() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    extractAndStoreUrlParams();
-
-    const accToken = localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN);
-    if (!accToken) {
-      router.replace('/');
-      return;
-    }
+    const accToken = localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN) || '';
 
     const hasTnC = localStorage.getItem(SHARED_KEYS.TERMS_ENABLED) === 'true';
     if (!hasTnC) {

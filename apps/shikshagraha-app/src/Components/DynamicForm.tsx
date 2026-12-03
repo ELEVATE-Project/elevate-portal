@@ -30,6 +30,7 @@ import {
   transformLabel,
   setAccessTokenCookie,
   performRedirect,
+  handleUnauthorizedError,
 } from '../utils/Helper';
 import UdiaseWithButton from './RJSFWidget/UdiaseWithButton';
 import CustomEmailWidget from './RJSFWidget/CustomEmailWidget';
@@ -1873,7 +1874,10 @@ const DynamicForm = ({
         body: JSON.stringify(cleanedUpdatePayload),
       });
 
+      if (handleUnauthorizedError(undefined, response)) return;
+
       const data = await response.json();
+      if (handleUnauthorizedError(data)) return;
       if (response.ok && (data.responseCode === 'OK' || data.result)) {
         setShowProfileUpdateSuccess(true);
         const redirectUrl = localStorage.getItem('redirectUrl');
