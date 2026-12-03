@@ -37,6 +37,7 @@ import CustomTextFieldWidget from '../Components/RJSFWidget/CustomTextFieldWidge
 import OTPDialog from '../Components/OTPDialog';
 import { ALLOWED_AUTH_MODES, IDENTIFIER_TYPE } from '../utils/app.constant';
 import { generateRJSFSchema } from '../utils/generateSchemaFromAPI';
+import { getLoginIdentifierType as getIdentifierType } from '../utils/loginIdentifier';
 import { SHARED_KEYS } from '../constants/sharedKeys';
 import { useTranslation } from 'react-i18next';
 
@@ -67,7 +68,6 @@ export default function Login() {
   const [uiSchema, setUiSchema] = useState<any>(null);
   const [isAutoRegister, setIsAutoRegister] = useState(false);
   const [brandingFetched, setBrandingFetched] = useState(false);
-  const [schemaFields, setSchemaFields] = useState<any[]>([]);
 
   // OTPDialog states
   const [openOtpDialog, setOpenOtpDialog] = useState(false);
@@ -191,8 +191,6 @@ export default function Login() {
           return;
         }
 
-        setSchemaFields(fields);
-
         const { schema, uiSchema } = generateRJSFSchema(fields, '');
         if (schema) {
           schema.required = [];
@@ -220,58 +218,6 @@ export default function Login() {
   useEffect(() => {
     setIsAuthenticated(!!localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN));
   }, []);
-  const getIdentifierType = (val: string): string => {
-    if (!val) return IDENTIFIER_TYPE.USERNAME;
-    let isMobile = false;
-    let isEmail = false;
-
-    if (schemaFields && schemaFields.length > 0) {
-      schemaFields.forEach((field: any) => {
-        const fieldVal = formData[field.name];
-        if (fieldVal === val) {
-          const labelLower = (field.label || '').toLowerCase();
-          const hintLower = (field.hint || '').toLowerCase();
-          const nameLower = (field.name || '').toLowerCase();
-
-          const isPhoneField = labelLower.includes(IDENTIFIER_TYPE.PHONE) || labelLower.includes(IDENTIFIER_TYPE.MOBILE) || labelLower.includes(IDENTIFIER_TYPE.CONTACT) ||
-                               hintLower.includes(IDENTIFIER_TYPE.PHONE) || hintLower.includes(IDENTIFIER_TYPE.MOBILE) || hintLower.includes(IDENTIFIER_TYPE.CONTACT) ||
-                               nameLower.includes(IDENTIFIER_TYPE.PHONE) || nameLower.includes(IDENTIFIER_TYPE.MOBILE) || nameLower.includes(IDENTIFIER_TYPE.CONTACT);
-
-          const isEmailField = labelLower.includes(IDENTIFIER_TYPE.EMAIL) || hintLower.includes(IDENTIFIER_TYPE.EMAIL) || nameLower.includes(IDENTIFIER_TYPE.EMAIL);
-
-          if (isPhoneField) {
-            isMobile = true;
-          } else if (isEmailField) {
-            isEmail = true;
-          } else {
-            const pattern = field.pattern;
-            if (pattern) {
-              try {
-                const regex = new RegExp(pattern);
-                if (regex.test(fieldVal)) {
-                  isMobile = true;
-                }
-              } catch (e) {
-                console.error(e);
-              }
-            }
-          }
-        }
-      });
-    }
-
-    if (isMobile) return IDENTIFIER_TYPE.MOBILE;
-    if (isEmail) return IDENTIFIER_TYPE.EMAIL;
-
-    if (/^\+?[0-9]+$/.test(val)) {
-      return IDENTIFIER_TYPE.MOBILE;
-    }
-    if (/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,4}$/.test(val)) {
-      return IDENTIFIER_TYPE.EMAIL;
-    }
-    return IDENTIFIER_TYPE.USERNAME;
-  };
-
   const handleButtonClick = async () => {
     if (formSubmitted) return; // Prevent duplicate submissions
     setFormSubmitted(true);
