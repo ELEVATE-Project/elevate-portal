@@ -102,7 +102,6 @@ export default function Profile({ params }: { params: { id: string } }) {
   ]);
   const [userCustomFields, setUserCustomFields] = useState([]);
   const [courseDetails, setCourseDetails] = useState<any>(null);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [hashCode, setHashCode] = useState('');
   const [isOpenOTP, setIsOpenOTP] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -176,7 +175,6 @@ export default function Profile({ params }: { params: { id: string } }) {
     };
 
     getProfileData();
-    setIsAuthenticated(!!localStorage.getItem('accToken'));
   }, [router, i18n.language]);
 
   const handleMyCourses = async () => {
@@ -424,7 +422,6 @@ export default function Profile({ params }: { params: { id: string } }) {
       setShowError(true);
       setErrorMessage(error);
       setSeverity('error');
-      setIsAuthenticated(true);
     } finally {
       setLoading(false);
     }
@@ -526,8 +523,7 @@ export default function Profile({ params }: { params: { id: string } }) {
     );
   }
 
-  if (isAuthenticated) {
-    return (
+  return (
       <Layout
         showTopAppBar={{
           title: t('profile'),
@@ -1252,7 +1248,4 @@ export default function Profile({ params }: { params: { id: string } }) {
         </Snackbar>
       </Layout>
     );
-  } else {
-    handleLogoutConfirm();
-  }
 }

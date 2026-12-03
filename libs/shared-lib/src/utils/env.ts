@@ -24,6 +24,8 @@ export const getEnvValue = (key: string): string | undefined => {
     NEXT_PUBLIC_ORGID: process.env.NEXT_PUBLIC_ORGID,
     NEXT_PUBLIC_DISABLED_ROUTES: process.env.NEXT_PUBLIC_DISABLED_ROUTES,
     NEXT_PUBLIC_MFE_REDIRECT_URL: process.env.NEXT_PUBLIC_MFE_REDIRECT_URL,
+    NEXT_PUBLIC_FLOW_TYPE_ALLOWED_PATTERN:
+      process.env.NEXT_PUBLIC_FLOW_TYPE_ALLOWED_PATTERN,
   };
 
   if (publicVars[key] !== undefined && publicVars[key] !== '') {

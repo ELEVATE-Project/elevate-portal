@@ -21,12 +21,12 @@ import {
 } from '../../services/LoginService';
 import { useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
-import { extractAndStoreUrlParams } from '../../utils/Helper';
+import { handleUnauthorizedError } from '../../utils/Helper';
 import { API_ENDPOINTS } from '../../utils/API/APIEndpoints';
 import { FORM_CONFIG } from '../../constants/form';
 import { SHARED_KEYS } from '../../constants/sharedKeys';
 import { translatePipe } from '../../utils/translatePipe';
-import { toPascalCase } from '../../utils/stringUtils';
+import { keepAllowedCharacters, toPascalCase } from '../../utils/stringUtils';
 
 const normaliseFieldKey = (value: unknown) =>
   String(value ?? '')
@@ -70,7 +70,6 @@ export default function Register() {
   const [formReadFields, setFormReadFields] = useState<any[]>([]);
 
   useEffect(() => {
-    extractAndStoreUrlParams();
     const queryLang = localStorage.getItem(SHARED_KEYS.PREFERRED_LANGUAGE);
     if (queryLang && i18n && typeof i18n.changeLanguage === 'function') {
       i18n.changeLanguage(queryLang);
@@ -80,7 +79,6 @@ export default function Register() {
   const [fieldNameToFieldIdMapping, setFieldNameToFieldIdMapping] = useState(
     {}
   );
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [domain, setDomain] = useState<string>('');
   const [displayName, setDisplayName] = useState('');
   const [tenantConfigured, setTenantConfigured] = useState(false);
@@ -155,8 +153,12 @@ export default function Register() {
 
         // A supplied flow must use its own schema.
         const flow = localStorage.getItem(SHARED_KEYS.FLOW);
+        const schemaType = flow ? keepAllowedCharacters(flow) : undefined;
+        if (flow && !schemaType) {
+          throw new Error('Flow contains no valid schema type characters.');
+        }
         const response = flow
-          ? await schemaRead(FORM_CONFIG.FLOW_TYPE, flow)
+          ? await schemaRead(schemaType, FORM_CONFIG.DEFAULT_SUB_TYPE)
           : await schemaRead();
 
         const fields = response?.result?.data?.fields?.result ?? [];
@@ -207,7 +209,6 @@ export default function Register() {
     };
 
     fetchSchema();
-    setIsAuthenticated(!!localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN));
   }, [tenantConfigured, i18n.language]);
 
   // In update mode, read the saved profile after the schema is available so
@@ -226,8 +227,10 @@ export default function Register() {
             'X-auth-token': token,
           },
         });
+        if (handleUnauthorizedError(undefined, response)) return;
         if (response.ok) {
           const data = await response.json();
+          if (handleUnauthorizedError(data)) return;
           const profile = data?.result?.response || data?.result;
           if (profile) {
             const prefilled = formReadFields.reduce(
