@@ -55,6 +55,8 @@
       shell: rm -rf www
     # - name: Build pwa app
     #   shell: cd {{project_path}} && pm2 delete shikshagraha-app
+    - name: Stop existing pm2 process
+      shell: pm2 delete {{ name }} || true
     - name: Start pm2
       shell: |
         cd {{ project_path }} && \
