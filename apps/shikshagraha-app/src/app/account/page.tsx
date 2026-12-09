@@ -2,7 +2,6 @@
 import { useEffect, useState } from 'react';
 import { generateRJSFSchema } from '../../utils/generateSchemaFromAPI';
 import DynamicForm from '../../Components/DynamicForm';
-import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import {
   Box,
   Button,
@@ -12,7 +11,6 @@ import {
   ThemeProvider,
   CircularProgress,
   CssBaseline,
-  IconButton,
   Alert,
 } from '@mui/material';
 import {
@@ -27,6 +25,7 @@ import { FORM_CONFIG } from '../../constants/form';
 import { SHARED_KEYS } from '../../constants/sharedKeys';
 import { translatePipe } from '../../utils/translatePipe';
 import { keepAllowedCharacters, toPascalCase } from '../../utils/stringUtils';
+import AppConst from '../../utils/AppConst/AppConst';
 
 const normaliseFieldKey = (value: unknown) =>
   String(value ?? '')
@@ -81,6 +80,7 @@ export default function Register() {
   );
   const [domain, setDomain] = useState<string>('');
   const [displayName, setDisplayName] = useState('');
+  const [logoSrc, setLogoSrc] = useState('');
   const [tenantConfigured, setTenantConfigured] = useState(false);
 
   // First useEffect: Initialize tenant configuration
@@ -93,6 +93,10 @@ export default function Register() {
           if (brandingData && brandingData.result) {
             const tenantCode = brandingData.result.code;
             const tenantId = brandingData.result.id;
+            const apiLogo = brandingData.result.logo ;
+            if (apiLogo) {
+              setLogoSrc(apiLogo);
+            }
 
             // Set both tenantCode and tenantId in localStorage
             localStorage.setItem('tenantCode', tenantCode);
@@ -261,10 +265,6 @@ export default function Register() {
     setFormData(formData);
   };
 
-  const handleBack = () => {
-    window.history.back();
-  };
-
   const theme = createTheme({
     components: {
       MuiInputBase: {
@@ -327,6 +327,11 @@ export default function Register() {
       <Box
         sx={{
           minHeight: '100vh',
+          '@media (max-width: 899.95px), (max-height: 700px)': {
+            minHeight: 0,
+            height: '100dvh',
+            overflow: 'hidden',
+          },
           display: 'flex',
           flexDirection: { xs: 'column', md: 'row' },
           bgcolor: '#FFFFFF',
@@ -347,21 +352,25 @@ export default function Register() {
             position: 'sticky',
             top: 0,
             height: '100vh',
+            '@media (max-width: 899.95px), (max-height: 700px)': { height: '100%' },
             overflow: 'hidden',
           }}
         >
           {/* Top Logo */}
           <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            {logoSrc && (
             <Box
               component="img"
-              src="/assets/images/SG_Logo.png"
-              alt="Shikshagraha"
+              src={logoSrc}
+              alt={`${displayName} logo`}
               sx={{
                 height: { md: '46px', lg: '52px' },
+                  maxWidth: '100%',
                 width: 'auto',
                 objectFit: 'contain',
               }}
             />
+            )}
           </Box>
           {/* Illustration Container */}
           <Box
@@ -377,7 +386,7 @@ export default function Register() {
           >
             <Box
               component="img"
-              src="/assets/images/mitra_profile_hero.jpg"
+              src={AppConst.UI.IMAGES.ACCOUNT_ILLUSTRATION}
               alt="Mitra Illustration"
               sx={{
                 maxWidth: '100%',
@@ -399,6 +408,7 @@ export default function Register() {
             display: 'flex',
             flexDirection: 'column',
             overflowY: 'auto',
+            '@media (max-width: 899.95px), (max-height: 700px)': { minHeight: 0, overflowY: 'hidden' },
             overflowX: 'hidden',
             maxWidth: '100vw',
           }}
@@ -409,16 +419,18 @@ export default function Register() {
               maxWidth: '560px',
               width: '100%',
               minWidth: 0,
+              minHeight: 0,
               mx: 'auto',
               p: { xs: '20px 16px', sm: '36px', md: '48px 40px' },
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              justifyContent: { xs: 'flex-start', md: 'center' },
+              justifyContent: 'center',
+              '@media (max-width: 899.95px), (max-height: 700px)': { justifyContent: 'flex-start' },
               flex: 1,
             }}
           >
-            {/* Account Header: Back Button + Title */}
+            {/* Account Header */}
             <Box
               sx={{
                 width: '100%',
@@ -426,22 +438,10 @@ export default function Register() {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 mb: 1,
+                flexShrink: 0,
               }}
             >
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                <IconButton
-                  onClick={handleBack}
-                  sx={{
-                    p: 1,
-                    color: '#582E92',
-                    bgcolor: '#F3E8FF',
-                    '&:hover': { bgcolor: '#E9D5FF' },
-                    borderRadius: '10px',
-                  }}
-                  aria-label={translatePipe('back', i18n.language, 'Back')}
-                >
-                  <ArrowBackIcon sx={{ fontSize: '20px' }} />
-                </IconButton>
                 <Typography
                   variant="h5"
                   sx={{
@@ -483,7 +483,9 @@ export default function Register() {
                   mx: 'auto',
                   display: 'flex',
                   flexDirection: 'column',
-                  flex: { xs: 1, md: '0 0 auto' },
+                  flex: '0 0 auto',
+                  '@media (max-width: 899.95px), (max-height: 700px)': { flex: 1 },
+                  minHeight: 0,
                   '& .MuiGrid-root.MuiGrid-item, & .MuiGrid-item': {
                     pt: '3px !important',
                     pb: '3px !important',
@@ -535,6 +537,7 @@ export default function Register() {
                   }}
                   fieldIdMapping={fieldNameToFieldIdMapping}
                   isUpdate
+                  fixedSubmit
                   profileFields={formReadFields}
                   prefilledFormData={prefilledFormData}
                   submitButtonText={translatePipe(

@@ -207,6 +207,11 @@ export const generateRJSFSchema = (
             ? 'CustomSingleSelectWidget'
             : 'CustomTextFieldWidget',
       };
+      if (uiSchema[name]['ui:widget'] === 'CustomTextFieldWidget') {
+        // The widget displays its own inline errors. Hide only RJSF's extra
+        // error list; the widget still receives errors and validation runs.
+        uiSchema[name]['ui:hideError'] = true;
+      }
       // Track field ID
       if (fieldId) {
         fieldNameToFieldIdMapping[name] = fieldId;

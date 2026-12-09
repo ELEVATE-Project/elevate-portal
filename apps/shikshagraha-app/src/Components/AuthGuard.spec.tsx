@@ -18,6 +18,7 @@ jest.mock('../utils/Helper', () => ({ extractAndStoreUrlParams: jest.fn() }));
 describe('AuthGuard', () => {
   beforeEach(() => {
     localStorage.clear();
+    window.history.replaceState(null, '', '/account');
     mockPathname = '/account';
     mockSearch = '';
     mockReplace.mockClear();
@@ -179,6 +180,43 @@ describe('AuthGuard', () => {
     await waitFor(() =>
       expect(extractAndStoreUrlParams).toHaveBeenCalledTimes(1)
     );
+  });
+
+  it('keeps the private page mounted when handoff cleanup removes the token from the URL', async () => {
+    mockSearch = 'accToken=handoff-token&tab=details';
+    window.history.replaceState(null, '', `/account?${mockSearch}`);
+    const mounted = jest.fn();
+    const unmounted = jest.fn();
+    const PrivatePage = () => {
+      React.useEffect(() => {
+        mounted();
+        return unmounted;
+      }, []);
+      return <div>Account content</div>;
+    };
+    jest.mocked(extractAndStoreUrlParams).mockImplementation(() => {
+      localStorage.setItem('accToken', 'handoff-token');
+      window.history.replaceState(null, '', '/account?tab=details');
+      return {
+        flow: null,
+        accToken: 'handoff-token',
+        redirectUrl: null,
+        refToken: null,
+      };
+    });
+    const { rerender } = render(
+      <AuthGuard><PrivatePage /></AuthGuard>
+    );
+    expect(await screen.findByText('Account content')).toBeTruthy();
+
+    // Next's search-parameter hook catches up with history.replaceState.
+    mockSearch = 'tab=details';
+    rerender(<AuthGuard><PrivatePage /></AuthGuard>);
+
+    expect(screen.getByText('Account content')).toBeTruthy();
+    expect(mounted).toHaveBeenCalledTimes(1);
+    expect(unmounted).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
   it('hides private content after logout in another tab', async () => {
