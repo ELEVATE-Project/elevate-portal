@@ -13,6 +13,8 @@ import { getEnvValue } from '@shared-lib';
 import { AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { API_ENDPOINTS } from './API/APIEndpoints';
 import { SHARED_KEYS } from '../constants/sharedKeys';
+import { hasFlow } from './profileFields';
+import { setPostLoginStatus } from '../services/postLoginStatus';
 interface Value {
   value: string;
   label: string;
@@ -1126,11 +1128,42 @@ export const clearAllStorageAndCookies = () => {
   }
 };
 
-export const performRedirect = async (
+let redirectVersion = 0;
+const pendingRedirects = new WeakMap<
+  AppRouterInstance,
+  { token: string; promise: Promise<void> }
+>();
+
+// Every authentication entry point uses this handoff. Repeated calls for the
+// same login share one check; stale results cannot redirect a different page.
+export const performRedirect = (
   accessToken: string,
   router: AppRouterInstance,
   defaultRoute = '/home',
   refreshToken?: string
+): Promise<void> => {
+  const pending = pendingRedirects.get(router);
+  if (pending?.token === accessToken) return pending.promise;
+  const version = ++redirectVersion;
+  const pathname = window.location.pathname;
+  const isCurrent = () =>
+    version === redirectVersion && window.location.pathname === pathname;
+  const promise = performRedirectInternal(
+    accessToken, router, defaultRoute, refreshToken, isCurrent
+  ).finally(() => {
+    if (version === redirectVersion) setPostLoginStatus({ loading: false });
+    if (pendingRedirects.get(router)?.promise === promise) pendingRedirects.delete(router);
+  });
+  pendingRedirects.set(router, { token: accessToken, promise });
+  return promise;
+};
+
+const performRedirectInternal = async (
+  accessToken: string,
+  router: AppRouterInstance,
+  defaultRoute: string,
+  refreshToken: string | undefined,
+  isCurrent: () => boolean
 ) => {
   // Rebuild the caller URL with current tokens, flow, and language, then clear
   // local auth state so the embedded application cannot leak session data.
@@ -1144,6 +1177,7 @@ export const performRedirect = async (
   // Check if existing user has already accepted terms in profile
   if (hasTnC && !tcAccepted && accessToken) {
     const alreadyAccepted = await checkUserAcceptedTerms(accessToken);
+    if (!isCurrent()) return;
     if (alreadyAccepted) {
       tcAccepted = true;
       if (typeof window !== 'undefined') {
@@ -1175,6 +1209,38 @@ export const performRedirect = async (
     typeof window !== 'undefined'
       ? localStorage.getItem(SHARED_KEYS.FLOW)
       : null;
+
+  if (hasFlow()) {
+    // Account must retain the session and original destination when completion
+    // is needed. Only the existing final handoff below clears browser storage.
+    localStorage.setItem(SHARED_KEYS.ACCESS_TOKEN, accessToken);
+    if (refreshToken) localStorage.setItem(SHARED_KEYS.REFRESH_TOKEN, refreshToken);
+    const sessionIsCurrent = () =>
+      isCurrent() &&
+      localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN) === accessToken &&
+      localStorage.getItem(SHARED_KEYS.FLOW) === flowVal &&
+      localStorage.getItem(SHARED_KEYS.REDIRECT_URL) === redirectUrl;
+    setPostLoginStatus({ loading: true, error: '' });
+    try {
+      const { isMandatoryProfileComplete } = await import('../services/profileCompletionService');
+      const complete = await isMandatoryProfileComplete();
+      if (!sessionIsCurrent()) return;
+      if (!complete) {
+        router.replace('/account');
+        return;
+      }
+    } catch (error) {
+      if (!sessionIsCurrent()) return;
+      console.error('Error checking required profile fields:', error);
+      setPostLoginStatus({
+        error: 'We could not check your profile. Please review and complete your details.',
+      });
+      router.replace('/account');
+      return;
+    }
+  }
+
+  if (!isCurrent()) return;
 
   const langVal =
     typeof window !== 'undefined'

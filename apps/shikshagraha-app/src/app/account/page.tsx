@@ -13,49 +13,21 @@ import {
   CssBaseline,
   Alert,
 } from '@mui/material';
-import {
-  schemaRead,
-  fetchBranding,
-} from '../../services/LoginService';
+import { fetchBranding } from '../../services/LoginService';
 import { useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { handleUnauthorizedError } from '../../utils/Helper';
-import { API_ENDPOINTS } from '../../utils/API/APIEndpoints';
-import { FORM_CONFIG } from '../../constants/form';
 import { SHARED_KEYS } from '../../constants/sharedKeys';
 import { translatePipe } from '../../utils/translatePipe';
-import { keepAllowedCharacters, toPascalCase } from '../../utils/stringUtils';
+import { toPascalCase } from '../../utils/stringUtils';
 import AppConst from '../../utils/AppConst/AppConst';
-
-const normaliseFieldKey = (value: unknown) =>
-  String(value ?? '')
-    .replace(/[^a-zA-Z0-9]/g, '')
-    .toLowerCase();
-
-const getProfileFieldValue = (profile: Record<string, any>, field: any) => {
-  const fieldKeys = [field?.name, field?.fieldId]
-    .filter(Boolean)
-    .map(normaliseFieldKey);
-
-  const matchingProfileEntry = Object.entries(profile).find(
-    ([key, value]) =>
-      fieldKeys.includes(normaliseFieldKey(key)) &&
-      value !== undefined &&
-      value !== null
-  );
-  if (matchingProfileEntry) return matchingProfileEntry[1];
-
-  const customFields = Array.isArray(profile.customFields)
-    ? profile.customFields
-    : [];
-  const matchingCustomField = customFields.find((customField: any) =>
-    [customField.fieldId, customField.name, customField.key]
-      .filter(Boolean)
-      .some((key) => fieldKeys.includes(normaliseFieldKey(key)))
-  );
-
-  return matchingCustomField?.value;
-};
+import {
+  getAccountFormData,
+  getAccountProfile,
+  readAccountForm,
+  readAccountProfile,
+} from '../../services/accountService';
+import { getValue } from '../../utils/profileFields';
 
 export default function Register() {
   const { i18n } = useTranslation();
@@ -155,19 +127,8 @@ export default function Register() {
         setSchemaError(false);
         const tenantCode = localStorage.getItem('tenantCode') || '';
 
-        // A supplied flow must use its own schema.
-        const flow = localStorage.getItem(SHARED_KEYS.FLOW);
-        const schemaType = flow ? keepAllowedCharacters(flow) : undefined;
-        if (flow && !schemaType) {
-          throw new Error('Flow contains no valid schema type characters.');
-        }
-        const response = flow
-          ? await schemaRead(schemaType, FORM_CONFIG.DEFAULT_SUB_TYPE)
-          : await schemaRead();
-
-        const fields = response?.result?.data?.fields?.result ?? [];
-
-        const meta = response?.result?.data?.fields?.meta ?? {};
+        const response = await readAccountForm();
+        const { fields, meta } = getAccountFormData(response);
         if (fields.length === 0) {
           throw new Error(
             `No form fields received from API for tenant "${tenantCode}".`
@@ -224,24 +185,18 @@ export default function Register() {
 
     const loadProfile = async () => {
       try {
-        const response = await fetch(API_ENDPOINTS.userProfileRead, {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-auth-token': token,
-          },
-        });
+        const response = await readAccountProfile(token);
         if (handleUnauthorizedError(undefined, response)) return;
         if (response.ok) {
           const data = await response.json();
           if (handleUnauthorizedError(data)) return;
-          const profile = data?.result?.response || data?.result;
+          const profile = getAccountProfile(data);
           if (profile) {
             const prefilled = formReadFields.reduce(
               (values: Record<string, any>, field: any) => {
                 if (!field?.name) return values;
 
-                const value = getProfileFieldValue(profile, field);
+                const value = getValue(profile, field.name);
                 if (value !== undefined && value !== null) {
                   values[field.name] = value;
                 }
@@ -471,7 +426,7 @@ export default function Register() {
 
             {!loading && schemaError && (
               <Alert severity="error">
-                {translatePipe('error', i18n.language, 'An error occurred. Please try again.')}
+                {translatePipe('formNotConfigured', i18n.language)}
               </Alert>
             )}
 

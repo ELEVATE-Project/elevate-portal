@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { getBranding } from '../utils/branding';
 import I18nProvider from '../Components/I18nProvider';
 import AuthGuard from '../Components/AuthGuard';
+import PostLoginStatus from '../Components/PostLoginStatus';
 
 export async function generateMetadata() {
   const { appName, logo } = await getBranding();
@@ -157,6 +158,7 @@ export default function RootLayout({
       </head>
       <body>
         <I18nProvider>
+          <PostLoginStatus />
           <Suspense fallback={null}>
             <AuthGuard>{children}</AuthGuard>
           </Suspense>

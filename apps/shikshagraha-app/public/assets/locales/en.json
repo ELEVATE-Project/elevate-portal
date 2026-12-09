@@ -42,6 +42,7 @@
   "noEnabledCards": "No enabled cards available",
   "loading": "Loading...",
   "error": "An error occurred. Please try again.",
+  "formNotConfigured": "The form is not configured for the requested flow. Please contact the administrator.",
   "fieldRequired": "{{field}} is required",
   "username": "Username",
   "password": "Password",
