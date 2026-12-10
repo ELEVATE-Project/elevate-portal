@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import axios from 'axios';
 import { generateRJSFSchema } from '../../utils/generateSchemaFromAPI';
 import DynamicForm from '../../Components/DynamicForm';
 import {
@@ -34,7 +35,7 @@ export default function Register() {
   const [formSchema, setFormSchema] = useState<any>();
   const [uiSchema, setUiSchema] = useState<any>();
   const [loading, setLoading] = useState(true);
-  const [schemaError, setSchemaError] = useState(false);
+  const [schemaError, setSchemaError] = useState<'formNotConfigured' | 'error' | null>(null);
   const queryRouter = useSearchParams();
 
   const [prefilledFormData, setPrefilledFormData] = useState<any>({});
@@ -124,15 +125,19 @@ export default function Register() {
       }
       try {
         setLoading(true);
-        setSchemaError(false);
-        const tenantCode = localStorage.getItem('tenantCode') || '';
+        setSchemaError(null);
 
-        const response = await readAccountForm();
+        const response = await readAccountForm({ throwOnError: true });
+        if (
+          (response?.responseCode && response.responseCode !== 'OK') ||
+          !Array.isArray(response?.result?.data?.fields?.result)
+        ) {
+          throw new Error('Invalid form schema response.');
+        }
         const { fields, meta } = getAccountFormData(response);
         if (fields.length === 0) {
-          throw new Error(
-            `No form fields received from API for tenant "${tenantCode}".`
-          );
+          setSchemaError('formNotConfigured');
+          return;
         }
         setFormReadFields(fields);
 
@@ -167,7 +172,11 @@ export default function Register() {
         setFieldNameToFieldIdMapping(fieldNameToFieldIdMapping);
       } catch (error) {
         console.error('Error fetching schema:', error);
-        setSchemaError(true);
+        setSchemaError(
+          axios.isAxiosError(error) && error.response?.status === 404
+            ? 'formNotConfigured'
+            : 'error'
+        );
       } finally {
         setLoading(false);
       }
@@ -426,7 +435,7 @@ export default function Register() {
 
             {!loading && schemaError && (
               <Alert severity="error">
-                {translatePipe('formNotConfigured', i18n.language)}
+                {translatePipe(schemaError, i18n.language)}
               </Alert>
             )}
 
