@@ -1,6 +1,8 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import { useTranslation } from 'react-i18next';
+import { translatePipe } from '../utils/translatePipe';
 import { Alert, Backdrop, CircularProgress, Snackbar } from '@mui/material';
 import {
   getPostLoginStatus,
@@ -18,6 +20,7 @@ export const usePostLoginStatus = () =>
 
 // The shared layout keeps the error visible when navigation reaches Account.
 export default function PostLoginStatus() {
+  const { i18n } = useTranslation();
   const { loading, error } = usePostLoginStatus();
   const dismiss = () => setPostLoginStatus({ error: '' });
   return (
@@ -38,7 +41,7 @@ export default function PostLoginStatus() {
         anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
       >
         <Alert severity="error" onClose={dismiss}>
-          {error}
+          {translatePipe(error, i18n.language)}
         </Alert>
       </Snackbar>
     </>

@@ -147,7 +147,7 @@ describe('post-login redirect', () => {
     try {
       await performRedirect('token', router);
       expect(getPostLoginStatus().error).toContain(
-        'could not check your profile'
+        'profileCheckFailed'
       );
       expect(getPostLoginStatus().loading).toBe(false);
       expect(router.replace).toHaveBeenCalledWith('/account');

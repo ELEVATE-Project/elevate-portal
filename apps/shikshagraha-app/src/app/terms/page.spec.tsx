@@ -149,7 +149,7 @@ describe('Terms profile completion routing', () => {
         expect(mockRouter.replace).toHaveBeenCalledWith('/account')
       );
       expect(getPostLoginStatus().error).toContain(
-        'could not check your profile'
+        'profileCheckFailed'
       );
       expect(getPostLoginStatus().loading).toBe(false);
     } finally {

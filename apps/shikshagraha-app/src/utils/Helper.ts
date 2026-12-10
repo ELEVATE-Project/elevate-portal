@@ -1233,7 +1233,7 @@ const performRedirectInternal = async (
       if (!sessionIsCurrent()) return;
       console.error('Error checking required profile fields:', error);
       setPostLoginStatus({
-        error: 'We could not check your profile. Please review and complete your details.',
+        error: 'profileCheckFailed',
       });
       router.replace('/account');
       return;

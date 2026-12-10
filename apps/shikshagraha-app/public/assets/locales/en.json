@@ -43,6 +43,7 @@
   "loading": "Loading...",
   "error": "An error occurred. Please try again.",
   "formNotConfigured": "The form is not configured for the requested flow. Please contact the administrator.",
+  "profileCheckFailed": "We could not check your profile. Please review and complete your details.",
   "fieldRequired": "{{field}} is required",
   "username": "Username",
   "password": "Password",
