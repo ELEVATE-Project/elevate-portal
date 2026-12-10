@@ -32,6 +32,10 @@ const AppConst = {
 
   // UI Constants
   UI: {
+    IMAGES: {
+      ACCOUNT_ILLUSTRATION:
+        'https://mohini-static.shikshalokam.org/fe-images/PNG/Shikshalokam/innovationpana-1@2x.png',
+    },
     COLORS: {
       PRIMARY: '#582E92',
       SECONDARY: '#FFFFFF',

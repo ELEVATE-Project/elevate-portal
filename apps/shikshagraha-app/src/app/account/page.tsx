@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
+import axios from 'axios';
 import { generateRJSFSchema } from '../../utils/generateSchemaFromAPI';
 import DynamicForm from '../../Components/DynamicForm';
-import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import {
   Box,
   Button,
@@ -12,58 +12,30 @@ import {
   ThemeProvider,
   CircularProgress,
   CssBaseline,
-  IconButton,
   Alert,
 } from '@mui/material';
-import {
-  schemaRead,
-  fetchBranding,
-} from '../../services/LoginService';
+import { fetchBranding } from '../../services/LoginService';
 import { useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { handleUnauthorizedError } from '../../utils/Helper';
-import { API_ENDPOINTS } from '../../utils/API/APIEndpoints';
-import { FORM_CONFIG } from '../../constants/form';
 import { SHARED_KEYS } from '../../constants/sharedKeys';
 import { translatePipe } from '../../utils/translatePipe';
-import { keepAllowedCharacters, toPascalCase } from '../../utils/stringUtils';
-
-const normaliseFieldKey = (value: unknown) =>
-  String(value ?? '')
-    .replace(/[^a-zA-Z0-9]/g, '')
-    .toLowerCase();
-
-const getProfileFieldValue = (profile: Record<string, any>, field: any) => {
-  const fieldKeys = [field?.name, field?.fieldId]
-    .filter(Boolean)
-    .map(normaliseFieldKey);
-
-  const matchingProfileEntry = Object.entries(profile).find(
-    ([key, value]) =>
-      fieldKeys.includes(normaliseFieldKey(key)) &&
-      value !== undefined &&
-      value !== null
-  );
-  if (matchingProfileEntry) return matchingProfileEntry[1];
-
-  const customFields = Array.isArray(profile.customFields)
-    ? profile.customFields
-    : [];
-  const matchingCustomField = customFields.find((customField: any) =>
-    [customField.fieldId, customField.name, customField.key]
-      .filter(Boolean)
-      .some((key) => fieldKeys.includes(normaliseFieldKey(key)))
-  );
-
-  return matchingCustomField?.value;
-};
+import { toPascalCase } from '../../utils/stringUtils';
+import AppConst from '../../utils/AppConst/AppConst';
+import {
+  getAccountFormData,
+  getAccountProfile,
+  readAccountForm,
+  readAccountProfile,
+} from '../../services/accountService';
+import { getValue } from '../../utils/profileFields';
 
 export default function Register() {
   const { i18n } = useTranslation();
   const [formSchema, setFormSchema] = useState<any>();
   const [uiSchema, setUiSchema] = useState<any>();
   const [loading, setLoading] = useState(true);
-  const [schemaError, setSchemaError] = useState(false);
+  const [schemaError, setSchemaError] = useState<'formNotConfigured' | 'error' | null>(null);
   const queryRouter = useSearchParams();
 
   const [prefilledFormData, setPrefilledFormData] = useState<any>({});
@@ -81,6 +53,7 @@ export default function Register() {
   );
   const [domain, setDomain] = useState<string>('');
   const [displayName, setDisplayName] = useState('');
+  const [logoSrc, setLogoSrc] = useState('');
   const [tenantConfigured, setTenantConfigured] = useState(false);
 
   // First useEffect: Initialize tenant configuration
@@ -93,6 +66,10 @@ export default function Register() {
           if (brandingData && brandingData.result) {
             const tenantCode = brandingData.result.code;
             const tenantId = brandingData.result.id;
+            const apiLogo = brandingData.result.logo ;
+            if (apiLogo) {
+              setLogoSrc(apiLogo);
+            }
 
             // Set both tenantCode and tenantId in localStorage
             localStorage.setItem('tenantCode', tenantCode);
@@ -148,26 +125,19 @@ export default function Register() {
       }
       try {
         setLoading(true);
-        setSchemaError(false);
-        const tenantCode = localStorage.getItem('tenantCode') || '';
+        setSchemaError(null);
 
-        // A supplied flow must use its own schema.
-        const flow = localStorage.getItem(SHARED_KEYS.FLOW);
-        const schemaType = flow ? keepAllowedCharacters(flow) : undefined;
-        if (flow && !schemaType) {
-          throw new Error('Flow contains no valid schema type characters.');
+        const response = await readAccountForm({ throwOnError: true });
+        if (
+          (response?.responseCode && response.responseCode !== 'OK') ||
+          !Array.isArray(response?.result?.data?.fields?.result)
+        ) {
+          throw new Error('Invalid form schema response.');
         }
-        const response = flow
-          ? await schemaRead(schemaType, FORM_CONFIG.DEFAULT_SUB_TYPE)
-          : await schemaRead();
-
-        const fields = response?.result?.data?.fields?.result ?? [];
-
-        const meta = response?.result?.data?.fields?.meta ?? {};
+        const { fields, meta } = getAccountFormData(response);
         if (fields.length === 0) {
-          throw new Error(
-            `No form fields received from API for tenant "${tenantCode}".`
-          );
+          setSchemaError('formNotConfigured');
+          return;
         }
         setFormReadFields(fields);
 
@@ -202,7 +172,11 @@ export default function Register() {
         setFieldNameToFieldIdMapping(fieldNameToFieldIdMapping);
       } catch (error) {
         console.error('Error fetching schema:', error);
-        setSchemaError(true);
+        setSchemaError(
+          axios.isAxiosError(error) && error.response?.status === 404
+            ? 'formNotConfigured'
+            : 'error'
+        );
       } finally {
         setLoading(false);
       }
@@ -220,24 +194,18 @@ export default function Register() {
 
     const loadProfile = async () => {
       try {
-        const response = await fetch(API_ENDPOINTS.userProfileRead, {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-auth-token': token,
-          },
-        });
+        const response = await readAccountProfile(token);
         if (handleUnauthorizedError(undefined, response)) return;
         if (response.ok) {
           const data = await response.json();
           if (handleUnauthorizedError(data)) return;
-          const profile = data?.result?.response || data?.result;
+          const profile = getAccountProfile(data);
           if (profile) {
             const prefilled = formReadFields.reduce(
               (values: Record<string, any>, field: any) => {
                 if (!field?.name) return values;
 
-                const value = getProfileFieldValue(profile, field);
+                const value = getValue(profile, field.name);
                 if (value !== undefined && value !== null) {
                   values[field.name] = value;
                 }
@@ -259,10 +227,6 @@ export default function Register() {
 
   const handleSubmit = ({ formData }: any) => {
     setFormData(formData);
-  };
-
-  const handleBack = () => {
-    window.history.back();
   };
 
   const theme = createTheme({
@@ -327,6 +291,11 @@ export default function Register() {
       <Box
         sx={{
           minHeight: '100vh',
+          '@media (max-width: 899.95px), (max-height: 700px)': {
+            minHeight: 0,
+            height: '100dvh',
+            overflow: 'hidden',
+          },
           display: 'flex',
           flexDirection: { xs: 'column', md: 'row' },
           bgcolor: '#FFFFFF',
@@ -347,21 +316,25 @@ export default function Register() {
             position: 'sticky',
             top: 0,
             height: '100vh',
+            '@media (max-width: 899.95px), (max-height: 700px)': { height: '100%' },
             overflow: 'hidden',
           }}
         >
           {/* Top Logo */}
           <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            {logoSrc && (
             <Box
               component="img"
-              src="/assets/images/SG_Logo.png"
-              alt="Shikshagraha"
+              src={logoSrc}
+              alt={`${displayName} logo`}
               sx={{
                 height: { md: '46px', lg: '52px' },
+                  maxWidth: '100%',
                 width: 'auto',
                 objectFit: 'contain',
               }}
             />
+            )}
           </Box>
           {/* Illustration Container */}
           <Box
@@ -377,7 +350,7 @@ export default function Register() {
           >
             <Box
               component="img"
-              src="/assets/images/mitra_profile_hero.jpg"
+              src={AppConst.UI.IMAGES.ACCOUNT_ILLUSTRATION}
               alt="Mitra Illustration"
               sx={{
                 maxWidth: '100%',
@@ -399,6 +372,7 @@ export default function Register() {
             display: 'flex',
             flexDirection: 'column',
             overflowY: 'auto',
+            '@media (max-width: 899.95px), (max-height: 700px)': { minHeight: 0, overflowY: 'hidden' },
             overflowX: 'hidden',
             maxWidth: '100vw',
           }}
@@ -409,16 +383,18 @@ export default function Register() {
               maxWidth: '560px',
               width: '100%',
               minWidth: 0,
+              minHeight: 0,
               mx: 'auto',
               p: { xs: '20px 16px', sm: '36px', md: '48px 40px' },
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              justifyContent: { xs: 'flex-start', md: 'center' },
+              justifyContent: 'center',
+              '@media (max-width: 899.95px), (max-height: 700px)': { justifyContent: 'flex-start' },
               flex: 1,
             }}
           >
-            {/* Account Header: Back Button + Title */}
+            {/* Account Header */}
             <Box
               sx={{
                 width: '100%',
@@ -426,22 +402,10 @@ export default function Register() {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 mb: 1,
+                flexShrink: 0,
               }}
             >
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                <IconButton
-                  onClick={handleBack}
-                  sx={{
-                    p: 1,
-                    color: '#582E92',
-                    bgcolor: '#F3E8FF',
-                    '&:hover': { bgcolor: '#E9D5FF' },
-                    borderRadius: '10px',
-                  }}
-                  aria-label={translatePipe('back', i18n.language, 'Back')}
-                >
-                  <ArrowBackIcon sx={{ fontSize: '20px' }} />
-                </IconButton>
                 <Typography
                   variant="h5"
                   sx={{
@@ -471,7 +435,7 @@ export default function Register() {
 
             {!loading && schemaError && (
               <Alert severity="error">
-                {translatePipe('error', i18n.language, 'An error occurred. Please try again.')}
+                {translatePipe(schemaError, i18n.language)}
               </Alert>
             )}
 
@@ -483,7 +447,9 @@ export default function Register() {
                   mx: 'auto',
                   display: 'flex',
                   flexDirection: 'column',
-                  flex: { xs: 1, md: '0 0 auto' },
+                  flex: '0 0 auto',
+                  '@media (max-width: 899.95px), (max-height: 700px)': { flex: 1 },
+                  minHeight: 0,
                   '& .MuiGrid-root.MuiGrid-item, & .MuiGrid-item': {
                     pt: '3px !important',
                     pb: '3px !important',
@@ -535,6 +501,7 @@ export default function Register() {
                   }}
                   fieldIdMapping={fieldNameToFieldIdMapping}
                   isUpdate
+                  fixedSubmit
                   profileFields={formReadFields}
                   prefilledFormData={prefilledFormData}
                   submitButtonText={translatePipe(

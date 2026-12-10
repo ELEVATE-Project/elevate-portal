@@ -203,7 +203,8 @@ export const getSubroles = async (parentEntityId: string) => {
 
 export const schemaRead = async (
   type: string = FORM_CONFIG.DEFAULT_TYPE,
-  sub_type: string = FORM_CONFIG.DEFAULT_SUB_TYPE
+  sub_type: string = FORM_CONFIG.DEFAULT_SUB_TYPE,
+  options: { handleUnauthorized?: boolean; throwOnError?: boolean } = {}
 ): Promise<any> => {
   const apiUrl: string = `${API_ENDPOINTS.formRead}`;
   const tenantId = localStorage.getItem('tenantCode') || '';
@@ -222,12 +223,13 @@ export const schemaRead = async (
       }
     );
 
-    handleUnauthorizedError(undefined, response);
+    if (options.handleUnauthorized !== false) handleUnauthorizedError(undefined, response);
 
     return response?.data;
   } catch (error: any) {
-    handleUnauthorizedError(error);
+    if (options.handleUnauthorized !== false) handleUnauthorizedError(error);
     console.error('error in schemaRead', error);
+    if (options.throwOnError) throw error;
     return error;
   }
 };

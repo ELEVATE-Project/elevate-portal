@@ -40,8 +40,10 @@ import { generateRJSFSchema } from '../utils/generateSchemaFromAPI';
 import { getLoginIdentifierType as getIdentifierType } from '../utils/loginIdentifier';
 import { SHARED_KEYS } from '../constants/sharedKeys';
 import { useTranslation } from 'react-i18next';
+import { usePostLoginStatus } from '../Components/PostLoginStatus';
 
 export default function Login() {
+  const { loading: checkingProfile } = usePostLoginStatus();
   const { t, i18n } = useTranslation();
   const [formData, setFormData] = useState<any>({});
   const [error, setError] = useState<any>({});
@@ -83,6 +85,7 @@ export default function Login() {
   }, [queryRouter, i18n]);
 
   useEffect(() => {
+    if (!brandingFetched) return;
     const token = localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN);
     const status = localStorage.getItem('userStatus');
     if (token && status !== 'archived') {
@@ -93,7 +96,7 @@ export default function Login() {
       setReadOnly(false);
     }, 500);
     return () => clearTimeout(timer);
-  }, [router]);
+  }, [router, brandingFetched]);
   useEffect(() => {
     if (typeof window !== 'undefined') {
 
@@ -219,7 +222,8 @@ export default function Login() {
     setIsAuthenticated(!!localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN));
   }, []);
   const handleButtonClick = async () => {
-    if (formSubmitted) return; // Prevent duplicate submissions
+    if (formSubmitted || loading || checkingProfile || loginClickedRef.current) return;
+    loginClickedRef.current = true;
     setFormSubmitted(true);
     setShowError(false);
 
@@ -232,6 +236,7 @@ export default function Login() {
         setShowError(true);
         setErrorMessage('Identifier is required');
         setFormSubmitted(false);
+        loginClickedRef.current = false;
         return;
       }
       setLoading(true);
@@ -266,6 +271,7 @@ export default function Login() {
       } finally {
         setLoading(false);
         setFormSubmitted(false);
+        loginClickedRef.current = false;
       }
       return;
     }
@@ -274,6 +280,7 @@ export default function Login() {
       setShowError(true);
       setErrorMessage('Username and password are required');
       setFormSubmitted(false);
+      loginClickedRef.current = false;
       return;
     }
     setLoading(true);
@@ -300,6 +307,7 @@ export default function Login() {
           setErrorMessage('The user is deactivated, please contact admin.');
           setLoading(false);
           setFormSubmitted(false);
+          loginClickedRef.current = false;
           return;
         }
         const isRedirectActive = !!localStorage.getItem(SHARED_KEYS.REDIRECT_URL);
@@ -322,7 +330,6 @@ export default function Login() {
           document.cookie = `accToken=${accessToken}; path=/; max-age=86400; secure; SameSite=Lax`;
           document.cookie = `userId=${userId}; path=/; max-age=86400; secure; SameSite=Lax`;
         }
-        performRedirect(accessToken, router, '/home', refreshToken);
         const organizations = response?.result?.user?.organizations || [];
         const orgId = organizations[0]?.id;
         const frameworkId = organizations[0]?.meta?.framework?.node_id;
@@ -338,6 +345,7 @@ export default function Login() {
           }
           document.cookie = `frameworkId=${frameworkId}; path=/; max-age=86400; secure; SameSite=Lax`;
         }
+        await performRedirect(accessToken, router, '/home', refreshToken);
       } else {
         setShowError(true);
         setErrorMessage(response?.response?.data?.message);
@@ -348,10 +356,13 @@ export default function Login() {
     } finally {
       setLoading(false);
       setFormSubmitted(false);
+      loginClickedRef.current = false;
     }
   };
 
   const handleOtpSubmit = async (otpString: string) => {
+    if (otpLoading || checkingProfile || loginClickedRef.current) return;
+    loginClickedRef.current = true;
     setOtpLoading(true);
     setOtpError('');
     try {
@@ -399,7 +410,6 @@ export default function Login() {
           document.cookie = `accToken=${accessToken}; path=/; max-age=86400; secure; SameSite=Lax`;
           document.cookie = `userId=${userId}; path=/; max-age=86400; secure; SameSite=Lax`;
         }
-        performRedirect(accessToken, router, '/home', refreshToken);
 
         const organizations = response?.result?.user?.organizations || [];
         const orgId = organizations[0]?.id;
@@ -416,6 +426,7 @@ export default function Login() {
           }
           document.cookie = `frameworkId=${frameworkId}; path=/; max-age=86400; secure; SameSite=Lax`;
         }
+        await performRedirect(accessToken, router, '/home', refreshToken);
       } else {
         setOtpError(response?.response?.data?.message || 'Verification failed. Invalid OTP.');
       }
@@ -423,6 +434,7 @@ export default function Login() {
       setOtpError(error?.message ?? 'Verification failed. Please try again.');
     } finally {
       setOtpLoading(false);
+      loginClickedRef.current = false;
     }
   };
 
@@ -571,7 +583,7 @@ export default function Login() {
         position: 'relative',
       }}
     >
-      {loading && (
+      {loading && !checkingProfile && (
         <Box
           sx={{
             position: 'absolute',
@@ -715,7 +727,7 @@ export default function Login() {
               >
                 <Button
                   type="submit"
-                  disabled={isOtpFormDisabled()}
+                  disabled={loading || checkingProfile || formSubmitted || isOtpFormDisabled()}
                   sx={{
                     bgcolor: isOtpFormDisabled() ? '#cccccc' : '#582E92',
                     color: isOtpFormDisabled() ? '#888888' : '#FFFFFF',

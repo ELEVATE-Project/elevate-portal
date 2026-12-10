@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next';
 import { getTermsI18nText } from '../../constants/languages';
 import { SHARED_KEYS } from '../../constants/sharedKeys';
 import { translatePipe, formatMarkdownContent } from '../../utils/translatePipe';
+import { hasFlow } from '../../utils/profileFields';
 
 /**
  * Sanitizes HTML content using native browser DOMParser to strip unsafe elements
@@ -194,7 +195,7 @@ function TermsAndConditionsContent() {
         if (alreadyAccepted) {
           localStorage.setItem(SHARED_KEYS.TERMS_ACCEPTED, 'true');
           const refToken = localStorage.getItem(SHARED_KEYS.REFRESH_TOKEN) || undefined;
-          performRedirect(accToken, router, '/home', refToken);
+          await performRedirect(accToken, router, '/home', refToken);
           return;
         }
       } catch (err) {
@@ -244,9 +245,10 @@ function TermsAndConditionsContent() {
     } finally {
       localStorage.setItem(SHARED_KEYS.TERMS_ACCEPTED, 'true');
 
-      // Check if CTA config from form read defines a url / route
+      // Flow users must pass the shared profile check before following their
+      // saved destination. A configured CTA must not bypass that check.
       const ctaUrl = (agreeCta as any)?.url || (agreeCta as any)?.route;
-      if (ctaUrl) {
+      if (ctaUrl && !hasFlow()) {
         const targetRoute = ctaUrl.startsWith('/') ? ctaUrl : `/${ctaUrl}`;
         router.replace(targetRoute);
       } else {

@@ -81,6 +81,7 @@ const DynamicForm = ({
   onChange,
   fieldIdMapping,
   isUpdate = false,
+  fixedSubmit = false,
   profileFields = [],
   submitButtonText,
   primaryColor,
@@ -1671,7 +1672,21 @@ const DynamicForm = ({
       return [];
     }
 
-    return (errors || []).filter((error) => {
+    return (errors || []).map((error) => {
+      if (error.name !== 'pattern') return error;
+
+      const propertyName = error.property?.replace(/^\./, '') || '';
+      const field = formSchema?.properties?.[propertyName];
+      const message = getPatternErrorMessage(
+        field?.pattern || error.params?.pattern || '',
+        field?.title || propertyName,
+        field?.policyMsg
+      );
+
+      // Keep the validation error so invalid values still block submission;
+      // replace only the technical regex text shown to the user.
+      return { ...error, message, stack: message };
+    }).filter((error) => {
       // Do not show every missing required-field error while the user is
       // editing. Pattern and other field errors remain visible immediately.
       if (!submitted && error.name === 'required') {
@@ -2309,13 +2324,30 @@ const DynamicForm = ({
             flexDirection: 'column',
             alignItems: 'center',
             width: '100%',
-            ...(isUpdate && {
-              flex: { xs: 1, md: '0 0 auto' },
-              minHeight: { xs: '100%', md: 'auto' },
+            ...(fixedSubmit && {
+              '@media (max-width: 899.95px), (max-height: 700px)': {
+              flex: 1,
+                minHeight: 0,
+                overflow: 'hidden',
+              },
             }),
           }}
         >
-          <Box sx={{ width: '100%', maxWidth: '560px', mx: 'auto' }}>
+          <Box sx={{
+            width: '100%',
+            maxWidth: '560px',
+            mx: 'auto',
+            ...(fixedSubmit && {
+              '@media (max-width: 899.95px), (max-height: 700px)': {
+                flex: 1,
+                minHeight: 0,
+                overflowY: 'auto',
+                overflowX: 'hidden',
+                pt: 1,
+                pb: 2,
+              },
+            }),
+          }}>
             <Form
               ref={formRef}
               schema={formSchema}
@@ -2342,10 +2374,16 @@ const DynamicForm = ({
               width: '100%',
               maxWidth: '560px',
               mx: 'auto',
-              marginTop: isUpdate
-                ? { xs: 'auto !important', md: '26px !important' }
-                : '26px !important',
+              marginTop: '26px !important',
               pb: { xs: 1, md: 0 },
+              ...(fixedSubmit && {
+                '@media (max-width: 899.95px), (max-height: 700px)': {
+                  marginTop: '0 !important',
+                  flexShrink: 0,
+                  pt: 2,
+                  pb: 'max(8px, env(safe-area-inset-bottom))',
+                },
+              }),
             }}
           >
             <Button

@@ -16,9 +16,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const [authorizedLocation, setAuthorizedLocation] = useState<string | null>(
-    null
-  );
+  const [authorizedLocations, setAuthorizedLocations] = useState<string[]>([]);
   const requiresAuth = pathname
     ? matchesProtectedRoute(pathname, PROTECTED_ROUTES)
     : false;
@@ -26,7 +24,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!pathname || !requiresAuth) {
-      setAuthorizedLocation(null);
+      setAuthorizedLocations([]);
       return;
     }
 
@@ -34,13 +32,19 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
       try {
         const token = localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN)?.trim();
         if (token && token !== 'null' && token !== 'undefined') {
-          setAuthorizedLocation(location);
+          // URL cleanup belongs to this same handoff. Accept both addresses so
+          // removing the token does not unmount and restart the private page.
+          const cleanedLocation =
+            window.location.pathname === pathname
+              ? `${pathname}?${new URLSearchParams(window.location.search).toString()}`
+              : location;
+          setAuthorizedLocations([location, cleanedLocation]);
           return;
         }
       } catch {
         // Unavailable browser storage cannot establish a browser session.
       }
-      setAuthorizedLocation(null);
+      setAuthorizedLocations([]);
       router.replace(ROUTES.LOGIN);
     };
 
@@ -57,7 +61,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('storage', handleStorage);
   }, [pathname, requiresAuth, location, router]);
 
-  if (!pathname || (requiresAuth && authorizedLocation !== location))
+  if (!pathname || (requiresAuth && !authorizedLocations.includes(location)))
     return null;
   return <>{children}</>;
 }
