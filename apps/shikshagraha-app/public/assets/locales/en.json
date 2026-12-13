@@ -1,4 +1,5 @@
 {
+  "noOptionsAvailable": "No options available",
   "patternLettersOnly": "Numbers and special characters are not allowed",
   "patternNoSpacesOrSpecial": "Spaces and special characters are not allowed",
   "patternValidMobile": "Enter a valid mobile number",
@@ -42,6 +43,9 @@
   "noEnabledCards": "No enabled cards available",
   "loading": "Loading...",
   "error": "An error occurred. Please try again.",
+  "networkOffline": "You are offline. Please check your internet connection.",
+  "networkOnline": "You are back online.",
+  "slowNetworkDetected": "Slow network detected. Please check your connection and try again",
   "formNotConfigured": "The form is not configured for the requested flow. Please contact the administrator.",
   "profileCheckFailed": "We could not check your profile. Please review and complete your details.",
   "fieldRequired": "{{field}} is required",

@@ -1,8 +1,11 @@
 // @ts-nocheck
+import { useApiEffect } from './useApiEffect';
+import axios, { handleApiError, apiAction, apiFetch as fetch } from '../services/networkClient';
+
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Form from '@rjsf/mui';
 import validator from '@rjsf/validator-ajv8';
-import axios from 'axios';
+
 import Grid from '@mui/material/Grid';
 import { Box, Button, Snackbar } from '@mui/material';
 import {
@@ -34,6 +37,7 @@ import {
 } from '../utils/Helper';
 import UdiaseWithButton from './RJSFWidget/UdiaseWithButton';
 import CustomEmailWidget from './RJSFWidget/CustomEmailWidget';
+import { useAccountDropdownOptions } from './useAccountDropdownOptions';
 import {
   authenticateLoginUser,
   authenticateUser,
@@ -82,6 +86,7 @@ const DynamicForm = ({
   fieldIdMapping,
   isUpdate = false,
   fixedSubmit = false,
+  hideActions = false,
   profileFields = [],
   submitButtonText,
   primaryColor,
@@ -107,66 +112,11 @@ const DynamicForm = ({
   const [formUiSchema, setFormUiSchema] = useState(uiSchema);
   const [formData, setFormData] = useState({});
   const profileDataRef = useRef({});
-  const entityOptionsCache = useRef(new Map());
   const dropdownFields = React.useMemo(
     () => isUpdate ? profileFields.filter((field) => field.type === 'drop_down' && field.name) : [],
     [isUpdate, profileFields]
   );
-  const parentValues = JSON.stringify(dropdownFields.map((field) =>
-    field.dependsOn ? formData[field.dependsOn] : null
-  ));
-
-  useEffect(() => {
-    if (!isUpdate || !dropdownFields.length) return;
-    let cancelled = false;
-    const tenantId = localStorage.getItem('tenantCode') || '';
-    dropdownFields.forEach(async (field) => {
-      const parent = field.dependsOn && formData[field.dependsOn];
-      const parentId = parent?._id;
-      if (field.dependsOn && !parentId) {
-        setFormUiSchema((prev) => ({ ...prev, [field.name]: {
-          ...prev[field.name], 'ui:options': { ...prev[field.name]?.['ui:options'], enumOptions: [] },
-          'ui:disabled': true,
-        } }));
-        return;
-      }
-      const url = field.dependsOn
-        ? API_ENDPOINTS.subEntityList(parentId, field.name)
-        : API_ENDPOINTS.entityListByType(field.name);
-      if (field.dependsOn) setFormUiSchema((prev) => ({ ...prev, [field.name]: {
-        ...prev[field.name], 'ui:disabled': true,
-        'ui:options': { ...prev[field.name]?.['ui:options'], enumOptions: [] },
-      } }));
-      try {
-        const cacheKey = `${tenantId}:${url}`;
-        let request = entityOptionsCache.current.get(cacheKey);
-        if (!request) {
-          request = fetch(url, { headers: { tenantId } }).then((response) => {
-            if (!response.ok) throw new Error(`Options request failed: ${response.status}`);
-            return response.json();
-          });
-          entityOptionsCache.current.set(cacheKey, request);
-          request.catch(() => entityOptionsCache.current.delete(cacheKey));
-        }
-        const body = await request;
-        const result = body?.result?.data ?? body?.result ?? [];
-        const options = (Array.isArray(result) ? result : []).map((item) => {
-          const value = item._id ?? item.id ?? item.value ?? item.externalId;
-          return { value, label: translatePipe(item.name ?? item.label, i18n.language, String(value)), _originalData: item };
-        }).filter((option) => option.value != null);
-        if (!cancelled) setFormUiSchema((prev) => ({ ...prev, [field.name]: {
-          ...prev[field.name], 'ui:disabled': field.isEditable === false,
-          'ui:options': { ...prev[field.name]?.['ui:options'], enumOptions: options },
-        } }));
-      } catch (error) {
-        console.error(`Unable to load options for ${field.name}:`, error);
-        if (!cancelled) setFormUiSchema((prev) => ({ ...prev, [field.name]: {
-          ...prev[field.name], 'ui:options': { ...prev[field.name]?.['ui:options'], enumOptions: [] },
-        } }));
-      }
-    });
-    return () => { cancelled = true; };
-  }, [isUpdate, dropdownFields, parentValues, i18n.language]);
+  useAccountDropdownOptions(dropdownFields, formData, i18n.language, setFormUiSchema);
   // Preserve the values loaded from profile-read so an account update only
   // validates fields the user actually changes.
   const initialProfileFormData = useRef<Record<string, any> | null>(null);
@@ -788,7 +738,7 @@ const DynamicForm = ({
 
   const prevFormData = useRef({});
 
-  useEffect(() => {
+  useApiEffect(() => {
     const fetchApiData = async (schema) => {
       const initialApis = extractApiProperties(schema, 'initial');
       const dependentApis = extractApiProperties(schema, 'dependent');
@@ -1393,8 +1343,10 @@ const DynamicForm = ({
           setIsUsernameValid(true);
         }
       } catch (error) {
-        setUsernameError('Error checking username availability');
-        setIsUsernameValid(false);
+        handleApiError(error, () => {
+          setUsernameError('Error checking username availability');
+          setIsUsernameValid(false);
+        });
       }
     }, 500),
     []
@@ -1804,7 +1756,7 @@ const DynamicForm = ({
     return isValid;
   };
 
-  const handleUpdateProfile = async () => {
+  const handleUpdateProfile = apiAction(async () => {
     const token = localStorage.getItem('accToken') || '';
     if (!token) {
       setShowError(true);
@@ -1911,15 +1863,15 @@ const DynamicForm = ({
         );
       }
     } catch (err: any) {
-      setShowError(true);
-      setAlertSeverity('error');
-      setErrorMessage(
-        err?.message || t('profileUpdateUnexpectedError')
-      );
+      handleApiError(err, () => {
+        setShowError(true);
+        setAlertSeverity('error');
+        setErrorMessage(err?.message || t('profileUpdateUnexpectedError'));
+      });
     }
-  };
+  });
 
-  const handleSendOtp = async (isResend = false) => {
+  const handleSendOtp = apiAction(async (isResend = false) => {
     if (!checkOtpAttempts()) {
       return;
     }
@@ -2044,9 +1996,9 @@ const DynamicForm = ({
       setLastOtpAttemptTime(Date.now());
       // ... existing error handling ...
     }
-  };
+  });
 
-  const handleRegister = async (otp) => {
+  const handleRegister = apiAction(async (otp) => {
     if (!formData.email && !formData.mobile) {
       setShowEmailMobileError(
         'Please provide either an email or a mobile number.'
@@ -2177,7 +2129,7 @@ const DynamicForm = ({
         setShowError(false);
       }, 8000);
     }
-  };
+  });
 
   const handleDialogClose = () => {
     setDialogConfig((prev) => ({ ...prev, open: false }));
@@ -2285,12 +2237,14 @@ const DynamicForm = ({
         }, 8000);
       }
     } catch (error) {
-      setShowError(true);
-      setErrorButton(true);
-      setErrorMessage(error?.message ?? 'Login failed. Please try again.');
-      setTimeout(() => {
-        setShowError(false);
-      }, 8000);
+      handleApiError(error, () => {
+        setShowError(true);
+        setErrorButton(true);
+        setErrorMessage(error?.message ?? 'Login failed. Please try again.');
+        setTimeout(() => {
+          setShowError(false);
+        }, 8000);
+      });
     }
   };
 
@@ -2379,6 +2333,7 @@ const DynamicForm = ({
               ...(fixedSubmit && {
                 '@media (max-width: 899.95px), (max-height: 700px)': {
                   marginTop: '0 !important',
+                  ...(hideActions && { display: 'none' }),
                   flexShrink: 0,
                   pt: 2,
                   pb: 'max(8px, env(safe-area-inset-bottom))',

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { apiAction, handleApiError } from '../../services/networkClient';
 import React, { useState, useEffect, useRef } from 'react';
 import { TextField, Button, Box, Typography } from '@mui/material';
 import { WidgetProps } from '@rjsf/utils';
@@ -160,7 +161,7 @@ const UdiaseWithButton: React.FC<UdiaseWithButtonProps> = ({
     onFocus?.(id, event.target.value);
   };
 
-  const handleFetch = async (): Promise<void> => {
+  const handleFetch = apiAction(async (): Promise<void> => {
     if (!localValue.trim()) {
       setErrorMessage('Please enter a UDISE Code.');
       return;
@@ -199,15 +200,17 @@ const UdiaseWithButton: React.FC<UdiaseWithButtonProps> = ({
       onFetchData(locationData);
       setErrorMessage('');
     } catch (error: any) {
-      console.error('UDISE fetch error:', error);
-      setErrorMessage(
-        error?.message || 'Something went wrong. Please try again later.'
-      );
-      onFetchData(getEmptyLocationData());
+      handleApiError(error, () => {
+        console.error('UDISE fetch error:', error);
+        setErrorMessage(
+          error?.message || 'Something went wrong. Please try again later.'
+        );
+        onFetchData(getEmptyLocationData());
+      });
     } finally {
       setIsLoading(false);
     }
-  };
+  });
 
   return (
     <Box>

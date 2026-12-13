@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios from './networkClient';
 import { getEnvValue } from '@shared-lib';
 export const verifyOtp = async (
   contactValue: string,

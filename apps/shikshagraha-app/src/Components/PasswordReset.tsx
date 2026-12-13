@@ -1,5 +1,6 @@
 // components/ForgotPassword.tsx
 'use client';
+import { apiAction, handleApiError } from '../services/networkClient';
 import React, { useEffect, useState } from 'react';
 import {
   Box,
@@ -209,7 +210,7 @@ const PasswordReset = ({ name }: { name: string }) => {
     }));
   };
 
-  const handleSendOtp = async () => {
+  const handleSendOtp = apiAction(async () => {
     if (!formData?.identifier || !formData?.password) {
       setError('Please provide both identifier and password');
       setShowError(true);
@@ -291,61 +292,63 @@ const PasswordReset = ({ name }: { name: string }) => {
         setShowError(true);
       }
     } catch (err: any) {
-      console.error('Send OTP error:', err);
+      handleApiError(err, () => {
+        console.error('Send OTP error:', err);
 
-      // Handle axios error responses
-      if (err?.response?.data) {
-        const errorData = err.response.data;
-        const errorMessage =
-          errorData?.message ||
-          errorData?.params?.errmsg ||
-          errorData?.params?.err;
+        // Handle axios error responses
+        if (err?.response?.data) {
+          const errorData = err.response.data;
+          const errorMessage =
+            errorData?.message ||
+            errorData?.params?.errmsg ||
+            errorData?.params?.err;
 
-        console.log('Received error message:', errorMessage);
+          console.log('Received error message:', errorMessage);
 
-        if (
-          errorMessage?.toLowerCase().includes('invalid') ||
-          errorMessage?.toLowerCase().includes('not found') ||
-          errorMessage?.toLowerCase().includes('does not exist')
-        ) {
-          setError('Invalid Login ID.');
-        } else if (
-          errorMessage?.toLowerCase().includes('format') ||
-          errorMessage?.toLowerCase().includes('invalid identifier')
-        ) {
-          setError(
-            'The identifier format is invalid. Please enter a valid email, mobile number, or username (3-40 characters, lowercase letters, numbers, hyphens, underscores).'
-          );
-        } else if (
-          errorMessage === 'Too many requests. Please try again later.' ||
-          errorMessage?.toLowerCase().includes('too many requests') ||
-          errorMessage?.toLowerCase().includes('rate limit') ||
-          errorMessage?.toLowerCase().includes('request limit') ||
-          errorMessage?.toLowerCase().includes('please try again later') ||
-          errorMessage?.toLowerCase().includes('too many attempts') ||
-          errorMessage?.toLowerCase().includes('rate exceeded') ||
-          errorMessage?.toLowerCase().includes('throttled')
-        ) {
-          // Extract retry time from error message if available, default to 120 seconds
-          const retryMatch = errorMessage.match(/(\d+)/);
-          const retrySeconds = retryMatch ? parseInt(retryMatch[1]) : 120;
-          handleRateLimit(retrySeconds);
-          setError(
-            `You've reached the request limit. Please try again in ${formatRateLimitTime(
-              retrySeconds
-            )}.`
-          );
+          if (
+            errorMessage?.toLowerCase().includes('invalid') ||
+            errorMessage?.toLowerCase().includes('not found') ||
+            errorMessage?.toLowerCase().includes('does not exist')
+          ) {
+            setError('Invalid Login ID.');
+          } else if (
+            errorMessage?.toLowerCase().includes('format') ||
+            errorMessage?.toLowerCase().includes('invalid identifier')
+          ) {
+            setError(
+              'The identifier format is invalid. Please enter a valid email, mobile number, or username (3-40 characters, lowercase letters, numbers, hyphens, underscores).'
+            );
+          } else if (
+            errorMessage === 'Too many requests. Please try again later.' ||
+            errorMessage?.toLowerCase().includes('too many requests') ||
+            errorMessage?.toLowerCase().includes('rate limit') ||
+            errorMessage?.toLowerCase().includes('request limit') ||
+            errorMessage?.toLowerCase().includes('please try again later') ||
+            errorMessage?.toLowerCase().includes('too many attempts') ||
+            errorMessage?.toLowerCase().includes('rate exceeded') ||
+            errorMessage?.toLowerCase().includes('throttled')
+          ) {
+            // Extract retry time from error message if available, default to 120 seconds
+            const retryMatch = errorMessage.match(/(\d+)/);
+            const retrySeconds = retryMatch ? parseInt(retryMatch[1]) : 120;
+            handleRateLimit(retrySeconds);
+            setError(
+              `You've reached the request limit. Please try again in ${formatRateLimitTime(
+                retrySeconds
+              )}.`
+            );
+          } else {
+            setError(errorMessage || 'Failed to send OTP. Please try again.');
+          }
         } else {
-          setError(errorMessage || 'Failed to send OTP. Please try again.');
+          setError('Failed to send OTP. Please try again.');
         }
-      } else {
-        setError('Failed to send OTP. Please try again.');
-      }
-      setShowError(true);
+        setShowError(true);
+      });
     } finally {
       setLoading(false);
     }
-  };
+  });
 
   useEffect(() => {
     let interval: NodeJS.Timeout;
@@ -369,7 +372,7 @@ const PasswordReset = ({ name }: { name: string }) => {
     };
   }, [step]);
 
-  const handleResendOtp = async () => {
+  const handleResendOtp = apiAction(async () => {
     if (remainingResendTime > 0) return; // Prevent multiple clicks
 
     setLastResendTime(Date.now());
@@ -434,61 +437,63 @@ const PasswordReset = ({ name }: { name: string }) => {
         setLastResendTime(null); // Reset on failure
       }
     } catch (err: any) {
-      console.error('Resend OTP error:', err);
+      handleApiError(err, () => {
+        console.error('Resend OTP error:', err);
 
-      // Handle axios error responses
-      if (err?.response?.data) {
-        const errorData = err.response.data;
-        const errorMessage =
-          errorData?.message ||
-          errorData?.params?.errmsg ||
-          errorData?.params?.err;
+        // Handle axios error responses
+        if (err?.response?.data) {
+          const errorData = err.response.data;
+          const errorMessage =
+            errorData?.message ||
+            errorData?.params?.errmsg ||
+            errorData?.params?.err;
 
-        console.log('Received error message:', errorMessage);
+          console.log('Received error message:', errorMessage);
 
-        if (
-          errorMessage?.toLowerCase().includes('invalid') ||
-          errorMessage?.toLowerCase().includes('not found') ||
-          errorMessage?.toLowerCase().includes('does not exist')
-        ) {
-          setError('Invalid Login ID.');
-        } else if (
-          errorMessage?.toLowerCase().includes('format') ||
-          errorMessage?.toLowerCase().includes('invalid identifier')
-        ) {
-          setError(
-            'The identifier format is invalid. Please enter a valid email, mobile number, or username (3-40 characters, lowercase letters, numbers, hyphens, underscores).'
-          );
-        } else if (
-          errorMessage === 'Too many requests. Please try again later.' ||
-          errorMessage?.toLowerCase().includes('too many requests') ||
-          errorMessage?.toLowerCase().includes('rate limit') ||
-          errorMessage?.toLowerCase().includes('request limit') ||
-          errorMessage?.toLowerCase().includes('please try again later') ||
-          errorMessage?.toLowerCase().includes('too many attempts') ||
-          errorMessage?.toLowerCase().includes('rate exceeded') ||
-          errorMessage?.toLowerCase().includes('throttled')
-        ) {
-          // Extract retry time from error message if available, default to 120 seconds
-          const retryMatch = errorMessage.match(/(\d+)/);
-          const retrySeconds = retryMatch ? parseInt(retryMatch[1]) : 120;
-          handleRateLimit(retrySeconds);
-          setError(
-            `You've reached the request limit. Please try again in ${formatRateLimitTime(
-              retrySeconds
-            )}.`
-          );
+          if (
+            errorMessage?.toLowerCase().includes('invalid') ||
+            errorMessage?.toLowerCase().includes('not found') ||
+            errorMessage?.toLowerCase().includes('does not exist')
+          ) {
+            setError('Invalid Login ID.');
+          } else if (
+            errorMessage?.toLowerCase().includes('format') ||
+            errorMessage?.toLowerCase().includes('invalid identifier')
+          ) {
+            setError(
+              'The identifier format is invalid. Please enter a valid email, mobile number, or username (3-40 characters, lowercase letters, numbers, hyphens, underscores).'
+            );
+          } else if (
+            errorMessage === 'Too many requests. Please try again later.' ||
+            errorMessage?.toLowerCase().includes('too many requests') ||
+            errorMessage?.toLowerCase().includes('rate limit') ||
+            errorMessage?.toLowerCase().includes('request limit') ||
+            errorMessage?.toLowerCase().includes('please try again later') ||
+            errorMessage?.toLowerCase().includes('too many attempts') ||
+            errorMessage?.toLowerCase().includes('rate exceeded') ||
+            errorMessage?.toLowerCase().includes('throttled')
+          ) {
+            // Extract retry time from error message if available, default to 120 seconds
+            const retryMatch = errorMessage.match(/(\d+)/);
+            const retrySeconds = retryMatch ? parseInt(retryMatch[1]) : 120;
+            handleRateLimit(retrySeconds);
+            setError(
+              `You've reached the request limit. Please try again in ${formatRateLimitTime(
+                retrySeconds
+              )}.`
+            );
+          } else {
+            setError(errorMessage || 'Failed to resend OTP');
+          }
         } else {
-          setError(errorMessage || 'Failed to resend OTP');
+          setError('Failed to resend OTP');
         }
-      } else {
-        setError('Failed to resend OTP');
-      }
-      setShowError(true);
-      setLastResendTime(null); // Reset on failure
+        setShowError(true);
+      });
+      setLastResendTime(null); // Reset on failure, including a blocked request.
     }
-  };
-  const handleVerifyOtp = async () => {
+  });
+  const handleVerifyOtp = apiAction(async () => {
     const otpString = otp.join('');
 
     if (!otpString) {
@@ -536,39 +541,41 @@ const PasswordReset = ({ name }: { name: string }) => {
         setShowError(true);
       }
     } catch (err: any) {
-      console.error('Verify OTP error:', err);
+      handleApiError(err, () => {
+        console.error('Verify OTP error:', err);
 
-      // Handle axios error responses
-      if (err?.response?.data) {
-        const errorData = err.response.data;
-        const errorMessage =
-          errorData?.message ||
-          errorData?.params?.errmsg ||
-          errorData?.params?.err;
+        // Handle axios error responses
+        if (err?.response?.data) {
+          const errorData = err.response.data;
+          const errorMessage =
+            errorData?.message ||
+            errorData?.params?.errmsg ||
+            errorData?.params?.err;
 
-        console.log('Received error message:', errorMessage);
+          console.log('Received error message:', errorMessage);
 
-        if (
-          errorMessage?.toLowerCase().includes('invalid') ||
-          errorMessage?.toLowerCase().includes('incorrect') ||
-          errorMessage?.toLowerCase().includes('wrong')
-        ) {
-          setError('Invalid OTP. Please try again.');
-        } else if (errorMessage?.toLowerCase().includes('expired')) {
-          setError('OTP has expired. Please request a new one.');
+          if (
+            errorMessage?.toLowerCase().includes('invalid') ||
+            errorMessage?.toLowerCase().includes('incorrect') ||
+            errorMessage?.toLowerCase().includes('wrong')
+          ) {
+            setError('Invalid OTP. Please try again.');
+          } else if (errorMessage?.toLowerCase().includes('expired')) {
+            setError('OTP has expired. Please request a new one.');
+          } else {
+            setError(errorMessage || 'Failed to verify OTP. Please try again.');
+          }
         } else {
-          setError(errorMessage || 'Failed to verify OTP. Please try again.');
+          setError('Failed to verify OTP. Please try again.');
         }
-      } else {
-        setError('Failed to verify OTP. Please try again.');
-      }
-      setShowError(true);
+        setShowError(true);
+      });
     } finally {
       setLoading(false);
     }
-  };
+  });
 
-  const handleResetPassword = async () => {
+  const handleResetPassword = apiAction(async () => {
     if (newPassword !== confirmPassword) {
       setError('Password and confirm password must be the same.');
       setShowError(true);
@@ -589,17 +596,19 @@ const PasswordReset = ({ name }: { name: string }) => {
       //   setShowError(true);
       // }
     } catch (err: any) {
-      console.error('Password reset failed:', err); // 👈 Logging the actual error
-      const errorMessage =
-        err?.response?.data?.message ??
-        err?.message ??
-        'Failed to reset password. Please try again.';
-      setError(errorMessage);
-      setShowError(true);
+      handleApiError(err, () => {
+        console.error('Password reset failed:', err); // 👈 Logging the actual error
+        const errorMessage =
+          err?.response?.data?.message ??
+          err?.message ??
+          'Failed to reset password. Please try again.';
+        setError(errorMessage);
+        setShowError(true);
+      });
     } finally {
       setLoading(false);
     }
-  };
+  });
   const handleClickShowNewPassword = () => setShowNewPassword((show) => !show);
 
   const handleClickShowConfirmPassword = () =>

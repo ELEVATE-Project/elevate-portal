@@ -1,3 +1,5 @@
+import axios, { handleApiError, rethrowNetworkError, apiFetch as fetch } from '../services/networkClient';
+
 import {
   Role,
   FormContextType,
@@ -7,7 +9,7 @@ import {
   ALLOWED_AUTH_MODES,
 } from './app.constant';
 import { State } from './Interfaces';
-import axios from 'axios';
+
 import AppConst from './AppConst/AppConst';
 import { getEnvValue } from '@shared-lib';
 import { AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
@@ -447,6 +449,7 @@ const convertImageUrlToDataUrl = async (imageUrl: string): Promise<string> => {
     const base64 = Buffer.from(response.data, 'binary').toString('base64');
     return `data:image/png;base64,${base64}`;
   } catch (error) {
+    rethrowNetworkError(error);
     console.error('Error converting image URL to Data URL:', error);
     throw new Error('Failed to convert image to data URL');
   }
@@ -480,7 +483,7 @@ export const convertAllImagesToDataUrls = async (imageUrls: string[]) => {
 
 export function convertImageToDataURL(imagePath: string, callback: any) {
   // Fetch the image as a blob
-  fetch(imagePath)
+  globalThis.fetch(imagePath)
     .then((response) => response.blob())
     .then((blob) => {
       // Create a FileReader to convert the blob into a Data URL
@@ -664,6 +667,13 @@ export const getUserDataFromLocal = (key: any) => {
 // Flag to prevent multiple redirects when multiple API calls fail simultaneously
 let isAuthRedirecting = false;
 
+export class UnauthorizedError extends Error {
+  constructor() {
+    super('Session expired. Please log in again.');
+    this.name = 'UnauthorizedError';
+  }
+}
+
 export const handleUnauthorizedError = (
   error?: any,
   response?: any
@@ -681,12 +691,18 @@ export const handleUnauthorizedError = (
   if (is401 && !isAuthRedirecting) {
     isAuthRedirecting = true;
     
-    // Clear all auth-related localStorage items
-    localStorage.removeItem(SHARED_KEYS.ACCESS_TOKEN);
-    localStorage.removeItem(SHARED_KEYS.REFRESH_TOKEN);
-    localStorage.removeItem('userId');
-    localStorage.removeItem('userStatus');
+    // Keep the caller's destination and language so login can resume the
+    // handoff. Credentials and all other previous-session data are removed.
+    const context = [
+      SHARED_KEYS.REDIRECT_URL,
+      SHARED_KEYS.FLOW,
+      SHARED_KEYS.PREFERRED_LANGUAGE,
+      SHARED_KEYS.PREFERRED_LANGUAGE_LEGACY,
+    ].map((key) => [key, localStorage.getItem(key)] as const);
     localStorage.clear();
+    context.forEach(([key, value]) => {
+      if (value !== null) localStorage.setItem(key, value);
+    });
     
     // Clear all cookies
     const parentDomain = getParentDomain();
@@ -760,14 +776,19 @@ export const checkUserAcceptedTerms = async (
       },
     });
 
+    if (handleUnauthorizedError(undefined, response)) throw new UnauthorizedError();
     if (!response.ok) {
       return false;
     }
 
     const data = await response.json();
+    if (handleUnauthorizedError(data)) throw new UnauthorizedError();
     const profile = data?.result?.response || data?.result;
     return profile?.has_accepted_terms_and_conditions === true;
   } catch (error) {
+    rethrowNetworkError(error);
+    if (error instanceof UnauthorizedError) throw error;
+    if (handleUnauthorizedError(error)) throw new UnauthorizedError();
     console.error('Error checking user accepted terms:', error);
     return false;
   }
@@ -789,6 +810,7 @@ export const updateUserAcceptedTerms = async (
       }),
     });
 
+    if (handleUnauthorizedError(undefined, response)) throw new UnauthorizedError();
     if (!response.ok) {
       console.error(
         'Failed to update terms acceptance on server:',
@@ -799,6 +821,9 @@ export const updateUserAcceptedTerms = async (
 
     return true;
   } catch (error) {
+    rethrowNetworkError(error);
+    if (error instanceof UnauthorizedError) throw error;
+    if (handleUnauthorizedError(error)) throw new UnauthorizedError();
     console.error('Error updating terms acceptance:', error);
     return false;
   }
@@ -904,12 +929,28 @@ export const extractAndStoreUrlParams = () => {
     const url = new URL(window.location.href);
     const searchParams = url.searchParams;
 
-    // 1. Raw redirectUrl from search params or localStorage
+    // A new redirectUrl starts a fresh handoff; omitted context must not be
+    // inherited from the previous caller. URL values are stored again below.
     const rawRedirectUrl =
       searchParams.get(SHARED_KEYS.REDIRECT_URL) ||
       searchParams.get(SHARED_KEYS.REDIRECT_URL_LEGACY);
+    if (rawRedirectUrl) {
+      [
+        SHARED_KEYS.FLOW,
+        SHARED_KEYS.ACCESS_TOKEN,
+        SHARED_KEYS.ACCESS_TOKEN_LEGACY,
+        SHARED_KEYS.TOKEN,
+        SHARED_KEYS.REFRESH_TOKEN,
+        SHARED_KEYS.REFRESH_TOKEN_LEGACY,
+        SHARED_KEYS.PREFERRED_LANGUAGE,
+        SHARED_KEYS.PREFERRED_LANGUAGE_LEGACY,
+      ].forEach((key) => localStorage.removeItem(key));
+      document.cookie = 'accToken=; path=/; max-age=0';
+    }
     const storedRedirectUrl = localStorage.getItem(SHARED_KEYS.REDIRECT_URL);
-    let redirectCandidate = rawRedirectUrl || storedRedirectUrl;
+    // Repeated extraction after URL cleanup must not restore stale parameters
+    // embedded in a stored destination. Only parse a newly supplied URL.
+    let redirectCandidate = rawRedirectUrl;
     if (redirectCandidate) {
       for (let i = 0; i < 3; i++) {
         if (redirectCandidate.includes('%')) {
@@ -1150,7 +1191,11 @@ export const performRedirect = (
     version === redirectVersion && window.location.pathname === pathname;
   const promise = performRedirectInternal(
     accessToken, router, defaultRoute, refreshToken, isCurrent
-  ).finally(() => {
+  ).catch((error) => {
+    return handleApiError(error, () => {
+      if (!(error instanceof UnauthorizedError)) throw error;
+    });
+  }).finally(() => {
     if (version === redirectVersion) setPostLoginStatus({ loading: false });
     if (pendingRedirects.get(router)?.promise === promise) pendingRedirects.delete(router);
   });
@@ -1230,12 +1275,13 @@ const performRedirectInternal = async (
         return;
       }
     } catch (error) {
+      if (error instanceof UnauthorizedError) return;
       if (!sessionIsCurrent()) return;
-      console.error('Error checking required profile fields:', error);
-      setPostLoginStatus({
-        error: 'profileCheckFailed',
+      handleApiError(error, () => {
+        console.error('Error checking required profile fields:', error);
+        setPostLoginStatus({ error: 'profileCheckFailed' });
+        router.replace('/account');
       });
-      router.replace('/account');
       return;
     }
   }

@@ -1,3 +1,4 @@
+import { apiFetch as fetch } from './networkClient';
 import { schemaRead } from './LoginService';
 import { API_ENDPOINTS } from '../utils/API/APIEndpoints';
 import { FORM_CONFIG } from '../constants/form';

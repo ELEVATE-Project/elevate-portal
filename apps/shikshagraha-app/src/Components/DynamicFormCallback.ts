@@ -3,7 +3,7 @@ import { sendCredentialService } from '@/services/NotificationService';
 import { TelemetryEventType } from '@/utils/app.constant';
 import { firstLetterInUpperCase, getUserFullName } from '@/utils/Helper';
 import { telemetryFactory } from '@/utils/telemetry';
-import axios from 'axios';
+import axios, { rethrowNetworkError } from '../services/networkClient';
 import { debounce } from 'lodash';
 import { showToastMessage } from '../Toastify';
 
@@ -44,6 +44,7 @@ export const fetchForm = async (readForm: any) => {
       }
     })
     .catch((error) => {
+      rethrowNetworkError(error);
       console.log(error);
     });
   return responseForm;

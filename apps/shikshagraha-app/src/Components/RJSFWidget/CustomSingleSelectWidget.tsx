@@ -305,7 +305,7 @@ const CustomSingleSelectWidget = ({
             </MenuItem>
           ))
         ) : (
-          <MenuItem disabled>No options available</MenuItem>
+          <MenuItem disabled>{t('noOptionsAvailable')}</MenuItem>
         )}
       </Select>
 
