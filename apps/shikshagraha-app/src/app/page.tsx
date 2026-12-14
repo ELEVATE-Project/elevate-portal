@@ -176,6 +176,7 @@ export default function Login() {
   // Fetch form schema from API dynamically
   useApiEffect(() => {
     if (!brandingFetched) return;
+    let cancelled = false;
     const fetchSchema = async () => {
       const modeToFetch = selectedAuthMode || ALLOWED_AUTH_MODES.PASSWORD;
       setLoading(true);
@@ -196,7 +197,14 @@ export default function Login() {
           return;
         }
 
-        const { schema, uiSchema } = generateRJSFSchema(fields, '');
+        if (cancelled) return;
+        const { schema, uiSchema } = generateRJSFSchema(
+          fields,
+          '',
+          undefined,
+          undefined,
+          i18n.language
+        );
         if (schema) {
           schema.required = [];
           if (schema.properties) {
@@ -213,12 +221,15 @@ export default function Login() {
       } catch (err) {
         console.error('Error processing schema:', err);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     fetchSchema();
-  }, [selectedAuthMode, brandingFetched]);
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedAuthMode, brandingFetched, i18n.language]);
 
   useEffect(() => {
     setIsAuthenticated(!!localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN));
@@ -554,13 +565,16 @@ export default function Login() {
           prop.includes(IDENTIFIER_TYPE.PHONE) ||
           prop.includes(IDENTIFIER_TYPE.CONTACT)
         ) {
-          error.message = 'Please enter a valid Email or Phone Number';
+          const fieldName = error.property?.replace(/^\./, '');
+          error.message =
+            formSchema?.properties?.[fieldName]?.policyMsg ||
+            'Please enter a valid Email or Phone Number';
           error.stack = `${error.message}`;
         }
       }
       return error;
     });
-  }, []);
+  }, [formSchema]);
 
   if (!brandingFetched || !formSchema) {
     return (

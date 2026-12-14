@@ -1,23 +1,21 @@
 import React from 'react';
-import {
-  act,
-  cleanup,
-  render,
-  screen,
-} from '@testing-library/react';
-import { useVirtualKeyboardOpen } from './useVirtualKeyboardOpen';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { useKeyboardStableHeight } from './useKeyboardStableHeight';
 
 function Example() {
-  const open = useVirtualKeyboardOpen();
+  const height = useKeyboardStableHeight();
   return (
-    <>
+    <div
+      data-testid="page"
+      style={{ height }}
+    >
       <input aria-label="Name" />
-      <span>{open ? 'hidden' : 'visible'}</span>
-    </>
+      <button>Save & Continue</button>
+    </div>
   );
 }
 
-describe('account keyboard visibility', () => {
+describe('account keyboard layout', () => {
   const descriptor = Object.getOwnPropertyDescriptor(window, 'visualViewport');
   let viewport: EventTarget & { height: number; scale: number };
   beforeEach(() => {
@@ -41,29 +39,36 @@ describe('account keyboard visibility', () => {
       viewport.dispatchEvent(new Event('resize'));
     });
 
-  it('hides actions while typing and restores them only after the keyboard closes', () => {
+  it('keeps the full page height and the action rendered while the keyboard is open', () => {
     render(<Example />);
+    const page = screen.getByTestId('page');
     const fullHeight = viewport.height;
     act(() => screen.getByRole('textbox').focus());
+    expect(page.style.height).toBe(`${fullHeight}px`);
     resize(fullHeight - 300);
-    expect(screen.getByText('hidden')).toBeTruthy();
+    expect(page.style.height).toBe(`${fullHeight}px`);
+    expect(
+      screen.getByRole('button', { name: 'Save & Continue' })
+    ).toBeTruthy();
     act(() => screen.getByRole('textbox').blur());
-    expect(screen.getByText('hidden')).toBeTruthy();
+    expect(page.style.height).toBe(`${fullHeight}px`);
     resize(fullHeight);
-    expect(screen.getByText('visible')).toBeTruthy();
+    expect(page.style.height).toBe('');
   });
 
-  it('keeps actions visible for toolbar resizing, zooming, and resizing without input focus', () => {
+  it('allows the responsive layout without input focus and does not lock pinch zoom', () => {
     render(<Example />);
+    const page = screen.getByTestId('page');
     const fullHeight = viewport.height;
-    resize(fullHeight - 300);
-    expect(screen.getByText('visible')).toBeTruthy();
+    resize(fullHeight - 80);
+    expect(page.style.height).toBe('');
     resize(fullHeight);
     act(() => screen.getByRole('textbox').focus());
-    resize(fullHeight - 80);
-    expect(screen.getByText('visible')).toBeTruthy();
     viewport.scale = 2;
     resize(fullHeight - 300);
-    expect(screen.getByText('visible')).toBeTruthy();
+    expect(page.style.height).toBe('');
+    expect(
+      screen.getByRole('button', { name: 'Save & Continue' })
+    ).toBeTruthy();
   });
 });
