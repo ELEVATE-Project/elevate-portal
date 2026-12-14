@@ -1,6 +1,6 @@
 'use client';
 import { useApiEffect } from '../../Components/useApiEffect';
-import { useVirtualKeyboardOpen } from '../../Components/useVirtualKeyboardOpen';
+import { useKeyboardStableHeight } from '../../Components/useKeyboardStableHeight';
 import axios, { handleApiError } from '../../services/networkClient';
 import { useEffect, useState } from 'react';
 
@@ -34,7 +34,7 @@ import {
 import { getValue } from '../../utils/profileFields';
 
 export default function Register() {
-  const keyboardOpen = useVirtualKeyboardOpen();
+  const stableHeight = useKeyboardStableHeight();
   const { i18n } = useTranslation();
   const [formSchema, setFormSchema] = useState<any>();
   const [uiSchema, setUiSchema] = useState<any>();
@@ -300,7 +300,7 @@ export default function Register() {
           minHeight: '100vh',
           '@media (max-width: 899.95px), (max-height: 700px)': {
             minHeight: 0,
-            height: '100dvh',
+            height: stableHeight ? `${stableHeight}px` : '100dvh',
             overflow: 'hidden',
           },
           display: 'flex',
@@ -509,7 +509,6 @@ export default function Register() {
                   fieldIdMapping={fieldNameToFieldIdMapping}
                   isUpdate
                   fixedSubmit
-                  hideActions={keyboardOpen}
                   profileFields={formReadFields}
                   prefilledFormData={prefilledFormData}
                   submitButtonText={translatePipe(

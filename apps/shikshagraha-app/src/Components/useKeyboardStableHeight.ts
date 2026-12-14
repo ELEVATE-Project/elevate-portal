@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 
 // iOS reduces the visual viewport when its keyboard opens, even when the
 // layout viewport (and CSS viewport units) remains unchanged.
-export function useVirtualKeyboardOpen() {
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
+export function useKeyboardStableHeight() {
+  const [height, setHeight] = useState<number>();
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -23,13 +23,17 @@ export function useVirtualKeyboardOpen() {
         focused instanceof HTMLElement &&
         (focused.matches('textarea, input:not([readonly]):not([disabled])') ||
           focused.isContentEditable);
-      // Ignore browser toolbar changes and pinch zoom. Keep actions hidden
+      // Ignore browser toolbar changes and pinch zoom. Preserve the layout
       // through blur until the keyboard has actually finished closing.
       open =
         viewport.scale === 1 &&
         fullHeight - viewport.height > Math.max(150, fullHeight * 0.2) &&
         (editing || open);
-      setKeyboardOpen(open);
+      // Freeze before the keyboard animation starts, so the footer remains
+      // at its original bottom position rather than following the keyboard.
+      setHeight(
+        viewport.scale === 1 && (editing || open) ? fullHeight : undefined
+      );
     };
 
     viewport.addEventListener('resize', update);
@@ -45,5 +49,5 @@ export function useVirtualKeyboardOpen() {
     };
   }, []);
 
-  return keyboardOpen;
+  return height;
 }

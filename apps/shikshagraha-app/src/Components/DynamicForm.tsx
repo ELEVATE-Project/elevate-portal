@@ -86,7 +86,6 @@ const DynamicForm = ({
   fieldIdMapping,
   isUpdate = false,
   fixedSubmit = false,
-  hideActions = false,
   profileFields = [],
   submitButtonText,
   primaryColor,
@@ -2333,7 +2332,6 @@ const DynamicForm = ({
               ...(fixedSubmit && {
                 '@media (max-width: 899.95px), (max-height: 700px)': {
                   marginTop: '0 !important',
-                  ...(hideActions && { display: 'none' }),
                   flexShrink: 0,
                   pt: 2,
                   pb: 'max(8px, env(safe-area-inset-bottom))',
