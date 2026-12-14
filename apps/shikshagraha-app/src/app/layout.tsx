@@ -3,6 +3,7 @@ import { getBranding } from '../utils/branding';
 import I18nProvider from '../Components/I18nProvider';
 import AuthGuard from '../Components/AuthGuard';
 import PostLoginStatus from '../Components/PostLoginStatus';
+import NetworkStatus from '../Components/NetworkStatus';
 
 export async function generateMetadata() {
   const { appName, logo } = await getBranding();
@@ -158,6 +159,7 @@ export default function RootLayout({
       </head>
       <body>
         <I18nProvider>
+          <NetworkStatus />
           <PostLoginStatus />
           <Suspense fallback={null}>
             <AuthGuard>{children}</AuthGuard>

@@ -1,5 +1,7 @@
 'use client';
 
+import { useApiEffect } from '../../Components/useApiEffect';
+import { apiAction, handleApiError } from '../../services/networkClient';
 import React, { useEffect, useState, useMemo, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -18,6 +20,7 @@ import {
   performRedirect,
   checkUserAcceptedTerms,
   updateUserAcceptedTerms,
+  UnauthorizedError,
 } from '../../utils/Helper';
 import { useTranslation } from 'react-i18next';
 import { getTermsI18nText } from '../../constants/languages';
@@ -176,7 +179,7 @@ function TermsAndConditionsContent() {
 
   // Block direct access unless the authenticated tenant requires terms and the
   // user has not already accepted them; this prevents duplicate acceptance.
-  useEffect(() => {
+  useApiEffect(() => {
     if (typeof window === 'undefined') return;
 
     const accToken = localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN) || '';
@@ -199,7 +202,12 @@ function TermsAndConditionsContent() {
           return;
         }
       } catch (err) {
-        console.error('Error verifying terms acceptance status:', err);
+        if (err instanceof UnauthorizedError) return;
+        setLoading(false);
+        return handleApiError(err, () => {
+          console.error('Error verifying terms acceptance status:', err);
+          void loadPolicy();
+        });
       }
       loadPolicy();
     };
@@ -222,15 +230,17 @@ function TermsAndConditionsContent() {
 
       setPolicyData(fields);
     } catch (err: any) {
-      console.error('Failed to load terms and conditions:', err);
-      setError(getTermsI18nText('loadingError', currentLang));
+      handleApiError(err, () => {
+        console.error('Failed to load terms and conditions:', err);
+        setError(getTermsI18nText('loadingError', currentLang));
+      });
     } finally {
       setLoading(false);
     }
   };
 
 
-  const handleAgree = async () => {
+  const handleAgree = apiAction(async () => {
     if (isAgreeing) return;
     setIsAgreeing(true);
     const accToken = localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN) || '';
@@ -241,21 +251,24 @@ function TermsAndConditionsContent() {
         await updateUserAcceptedTerms(accToken);
       }
     } catch (err) {
-      console.error('Error updating terms acceptance:', err);
-    } finally {
-      localStorage.setItem(SHARED_KEYS.TERMS_ACCEPTED, 'true');
-
-      // Flow users must pass the shared profile check before following their
-      // saved destination. A configured CTA must not bypass that check.
-      const ctaUrl = (agreeCta as any)?.url || (agreeCta as any)?.route;
-      if (ctaUrl && !hasFlow()) {
-        const targetRoute = ctaUrl.startsWith('/') ? ctaUrl : `/${ctaUrl}`;
-        router.replace(targetRoute);
-      } else {
-        await performRedirect(accToken, router, '/home', refToken);
-      }
+      if (err instanceof UnauthorizedError) return;
+      setIsAgreeing(false);
+      return handleApiError(err, () =>
+        console.error('Error updating terms acceptance:', err)
+      );
     }
-  };
+    localStorage.setItem(SHARED_KEYS.TERMS_ACCEPTED, 'true');
+
+    // Flow users must pass the shared profile check before following their
+    // saved destination. A configured CTA must not bypass that check.
+    const ctaUrl = (agreeCta as any)?.url || (agreeCta as any)?.route;
+    if (ctaUrl && !hasFlow()) {
+      const targetRoute = ctaUrl.startsWith('/') ? ctaUrl : `/${ctaUrl}`;
+      router.replace(targetRoute);
+    } else {
+      await performRedirect(accToken, router, '/home', refToken);
+    }
+  });
 
   const handleDecline = () => {
     setHasDeclined(true);
@@ -447,7 +460,7 @@ function TermsAndConditionsContent() {
           </Paper>
         )}
 
-        {!loading && !error && (
+        {!loading && !error && policyData && (
           <Paper
             elevation={0}
             sx={{

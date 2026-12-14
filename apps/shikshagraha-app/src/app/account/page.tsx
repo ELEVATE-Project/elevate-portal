@@ -1,6 +1,9 @@
 'use client';
+import { useApiEffect } from '../../Components/useApiEffect';
+import { useVirtualKeyboardOpen } from '../../Components/useVirtualKeyboardOpen';
+import axios, { handleApiError } from '../../services/networkClient';
 import { useEffect, useState } from 'react';
-import axios from 'axios';
+
 import { generateRJSFSchema } from '../../utils/generateSchemaFromAPI';
 import DynamicForm from '../../Components/DynamicForm';
 import {
@@ -31,6 +34,7 @@ import {
 import { getValue } from '../../utils/profileFields';
 
 export default function Register() {
+  const keyboardOpen = useVirtualKeyboardOpen();
   const { i18n } = useTranslation();
   const [formSchema, setFormSchema] = useState<any>();
   const [uiSchema, setUiSchema] = useState<any>();
@@ -57,7 +61,7 @@ export default function Register() {
   const [tenantConfigured, setTenantConfigured] = useState(false);
 
   // First useEffect: Initialize tenant configuration
-  useEffect(() => {
+  useApiEffect(() => {
     const initializeTenant = async () => {
       if (typeof window !== 'undefined') {
         try {
@@ -106,7 +110,8 @@ export default function Register() {
             );
           }
         } catch (error) {
-          console.error('Error fetching branding:', error);
+          setLoading(false);
+          handleApiError(error, () => console.error('Error fetching branding:', error));
           // Fallback for incognito mode or when branding fails
           //remove fallback tenant configuration
         }
@@ -117,7 +122,7 @@ export default function Register() {
   }, []);
 
   // Second useEffect: Fetch schema and other data only after tenant is configured
-  useEffect(() => {
+  useApiEffect(() => {
     const fetchSchema = async () => {
       // Wait for tenant configuration to complete
       if (!tenantConfigured) {
@@ -171,12 +176,14 @@ export default function Register() {
         setUiSchema(uiSchema);
         setFieldNameToFieldIdMapping(fieldNameToFieldIdMapping);
       } catch (error) {
-        console.error('Error fetching schema:', error);
-        setSchemaError(
-          axios.isAxiosError(error) && error.response?.status === 404
-            ? 'formNotConfigured'
-            : 'error'
-        );
+        handleApiError(error, () => {
+          console.error('Error fetching schema:', error);
+          setSchemaError(
+            axios.isAxiosError(error) && error.response?.status === 404
+              ? 'formNotConfigured'
+              : 'error'
+          );
+        });
       } finally {
         setLoading(false);
       }
@@ -187,7 +194,7 @@ export default function Register() {
 
   // In update mode, read the saved profile after the schema is available so
   // DynamicForm can preserve immutable fields and submit only valid changes.
-  useEffect(() => {
+  useApiEffect(() => {
     if (formReadFields.length === 0) return;
     const token = localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN);
     if (!token) return;
@@ -502,6 +509,7 @@ export default function Register() {
                   fieldIdMapping={fieldNameToFieldIdMapping}
                   isUpdate
                   fixedSubmit
+                  hideActions={keyboardOpen}
                   profileFields={formReadFields}
                   prefilledFormData={prefilledFormData}
                   submitButtonText={translatePipe(

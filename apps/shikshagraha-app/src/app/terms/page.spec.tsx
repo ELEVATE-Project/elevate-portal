@@ -11,6 +11,7 @@ import { fetchTermsAndConditions } from '../../services/LoginService';
 import {
   checkUserAcceptedTerms,
   updateUserAcceptedTerms,
+  resetAuthRedirectFlag,
 } from '../../utils/Helper';
 import { isMandatoryProfileComplete } from '../../services/profileCompletionService';
 import {
@@ -43,8 +44,10 @@ jest.mock('../../utils/Helper', () => ({
 
 describe('Terms profile completion routing', () => {
   const originalLocation = window.location;
+  const originalFetch = global.fetch;
   const externalReplace = jest.fn();
   beforeEach(() => {
+    resetAuthRedirectFlag();
     localStorage.clear();
     localStorage.setItem('accToken', 'token');
     localStorage.setItem('has_terms_and_conditions', 'true');
@@ -52,6 +55,7 @@ describe('Terms profile completion routing', () => {
     Object.defineProperty(window, 'location', {
       configurable: true,
       value: {
+        origin: originalLocation.origin,
         pathname: '/terms',
         protocol: 'http:',
         hostname: 'localhost',
@@ -81,6 +85,7 @@ describe('Terms profile completion routing', () => {
   });
   afterEach(() => {
     cleanup();
+    global.fetch = originalFetch;
     Object.defineProperty(window, 'location', {
       configurable: true,
       value: originalLocation,
@@ -148,12 +153,68 @@ describe('Terms profile completion routing', () => {
       await waitFor(() =>
         expect(mockRouter.replace).toHaveBeenCalledWith('/account')
       );
-      expect(getPostLoginStatus().error).toContain(
-        'profileCheckFailed'
-      );
+      expect(getPostLoginStatus().error).toContain('profileCheckFailed');
       expect(getPostLoginStatus().loading).toBe(false);
     } finally {
       log.mockRestore();
     }
+  });
+
+  it('stops loading Terms and goes to login when the initial Profile Read returns 401', async () => {
+    const actual = jest.requireActual('../../utils/Helper');
+    jest
+      .mocked(checkUserAcceptedTerms)
+      .mockImplementation(actual.checkUserAcceptedTerms);
+    global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 401 });
+    render(<TermsPage />);
+    await waitFor(() =>
+      expect(externalReplace).toHaveBeenCalledWith(
+        `${originalLocation.origin}?unAuth=true`
+      )
+    );
+    expect(fetchTermsAndConditions).not.toHaveBeenCalled();
+    expect(isMandatoryProfileComplete).not.toHaveBeenCalled();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('does not save acceptance or redirect to Account after a Terms update 401', async () => {
+    const actual = jest.requireActual('../../utils/Helper');
+    jest
+      .mocked(updateUserAcceptedTerms)
+      .mockImplementation(actual.updateUserAcceptedTerms);
+    global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 401 });
+    localStorage.setItem('flow', 'teacher');
+    await agree();
+    await waitFor(() =>
+      expect(externalReplace).toHaveBeenCalledWith(
+        `${originalLocation.origin}?unAuth=true`
+      )
+    );
+    expect(localStorage.length).toBe(1);
+    expect(localStorage.getItem('flow')).toBe('teacher');
+    expect(localStorage.getItem('accToken')).toBeNull();
+    expect(isMandatoryProfileComplete).not.toHaveBeenCalled();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it('does not replace login with Account when the completion check expires the session', async () => {
+    const actual = jest.requireActual('../../utils/Helper');
+    localStorage.setItem('flow', 'teacher');
+    jest.mocked(isMandatoryProfileComplete).mockImplementation(async () => {
+      actual.handleUnauthorizedError(undefined, { status: 401 });
+      throw new actual.UnauthorizedError();
+    });
+    await agree();
+    await waitFor(() =>
+      expect(externalReplace).toHaveBeenCalledWith(
+        `${originalLocation.origin}?unAuth=true`
+      )
+    );
+    expect(localStorage.length).toBe(1);
+    expect(localStorage.getItem('flow')).toBe('teacher');
+    expect(localStorage.getItem('accToken')).toBeNull();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(getPostLoginStatus()).toEqual({ loading: false, error: '' });
   });
 });

@@ -2,6 +2,8 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 // @ts-nocheck
 'use client';
+import { useApiEffect } from '../Components/useApiEffect';
+import { apiAction, handleApiError } from '../services/networkClient';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Box,
@@ -84,7 +86,7 @@ export default function Login() {
     }
   }, [queryRouter, i18n]);
 
-  useEffect(() => {
+  useApiEffect(() => {
     if (!brandingFetched) return;
     const token = localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN);
     const status = localStorage.getItem('userStatus');
@@ -97,7 +99,7 @@ export default function Login() {
     }, 500);
     return () => clearTimeout(timer);
   }, [router, brandingFetched]);
-  useEffect(() => {
+  useApiEffect(() => {
     if (typeof window !== 'undefined') {
 
       // Pre-populate states with cached configuration before branding API loads
@@ -172,7 +174,7 @@ export default function Login() {
   }, []);
 
   // Fetch form schema from API dynamically
-  useEffect(() => {
+  useApiEffect(() => {
     if (!brandingFetched) return;
     const fetchSchema = async () => {
       const modeToFetch = selectedAuthMode || ALLOWED_AUTH_MODES.PASSWORD;
@@ -221,7 +223,7 @@ export default function Login() {
   useEffect(() => {
     setIsAuthenticated(!!localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN));
   }, []);
-  const handleButtonClick = async () => {
+  const handleButtonClick = apiAction(async () => {
     if (formSubmitted || loading || checkingProfile || loginClickedRef.current) return;
     loginClickedRef.current = true;
     setFormSubmitted(true);
@@ -266,8 +268,10 @@ export default function Login() {
           setErrorMessage(response?.message || 'Failed to send OTP. Please try again.');
         }
       } catch (err) {
-        setShowError(true);
-        setErrorMessage(err.message || 'Error sending OTP');
+        handleApiError(err, () => {
+          setShowError(true);
+          setErrorMessage(err.message || 'Error sending OTP');
+        });
       } finally {
         setLoading(false);
         setFormSubmitted(false);
@@ -351,16 +355,18 @@ export default function Login() {
         setErrorMessage(response?.response?.data?.message);
       }
     } catch (error) {
-      setShowError(true);
-      setErrorMessage(error?.message ?? 'Login failed. Please try again.');
+      handleApiError(error, () => {
+        setShowError(true);
+        setErrorMessage(error?.message ?? 'Login failed. Please try again.');
+      });
     } finally {
       setLoading(false);
       setFormSubmitted(false);
       loginClickedRef.current = false;
     }
-  };
+  });
 
-  const handleOtpSubmit = async (otpString: string) => {
+  const handleOtpSubmit = apiAction(async (otpString: string) => {
     if (otpLoading || checkingProfile || loginClickedRef.current) return;
     loginClickedRef.current = true;
     setOtpLoading(true);
@@ -431,14 +437,16 @@ export default function Login() {
         setOtpError(response?.response?.data?.message || 'Verification failed. Invalid OTP.');
       }
     } catch (error) {
-      setOtpError(error?.message ?? 'Verification failed. Please try again.');
+      handleApiError(error, () => {
+        setOtpError(error?.message ?? 'Verification failed. Please try again.');
+      });
     } finally {
       setOtpLoading(false);
       loginClickedRef.current = false;
     }
-  };
+  });
 
-  const handleResendOtp = async () => {
+  const handleResendOtp = apiAction(async () => {
     const identifier = formData.userName || formData.username || formData.identifier || formData.phone || formData.mobile || formData.email || '';
     if (!identifier) return;
     const identifierType = getIdentifierType(identifier);
@@ -458,7 +466,7 @@ export default function Login() {
       };
     }
     await sendOtp(otpPayload);
-  };
+  });
 
   function clearIndexedDB() {
     indexedDB
@@ -566,7 +574,7 @@ export default function Login() {
           padding: 2,
         }}
       >
-        <CircularProgress size={50} color="primary" />
+        {(loading || !brandingFetched) && <CircularProgress size={50} color="primary" />}
       </Box>
     );
   }

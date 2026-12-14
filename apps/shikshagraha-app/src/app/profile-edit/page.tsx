@@ -2,6 +2,9 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 //@ts-nocheck
 'use client';
+import { apiAction, apiFetch as fetch } from '../../services/networkClient';
+import { useApiEffect } from '../../Components/useApiEffect';
+
 import { useEffect, useState } from 'react';
 import { Layout } from '@shared-lib';
 import {
@@ -55,8 +58,8 @@ export default function ProfileEdit() {
       ),
     };
     setSelectedValues(prefillData);
-    fetchFramework();
   }, []);
+  useApiEffect(() => { void fetchFramework(); }, []);
 
   const fetchFramework = async () => {
     try {
@@ -93,7 +96,7 @@ export default function ProfileEdit() {
     });
   };
 
-  const handleSave = async () => {
+  const handleSave = apiAction(async () => {
     const newValidationErrors = {
       board: selectedValues.board.length === 0,
       medium: selectedValues.medium.length === 0,
@@ -126,7 +129,7 @@ export default function ProfileEdit() {
       console.error('Error saving profile:', error);
       setLoading(false); // Hide loader if there's an error
     }
-  };
+  });
 
   const handleBack = () => {
     window.history.back();

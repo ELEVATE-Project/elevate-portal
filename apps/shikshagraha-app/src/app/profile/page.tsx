@@ -2,7 +2,9 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 //@ts-nocheck
 'use client';
-import { useEffect, useState } from 'react';
+import { useApiEffect } from '../../Components/useApiEffect';
+import { handleApiError, apiAction } from '../../services/networkClient';
+import { useState } from 'react';
 import {
   fetchProfileData,
   fetchLocationDetails,
@@ -135,7 +137,7 @@ export default function Profile({ params }: { params: { id: string } }) {
     'Professional Subrole': false,
   });
 
-  useEffect(() => {
+  useApiEffect(() => {
     const getProfileData = async () => {
       setLoading(true);
       try {
@@ -167,8 +169,10 @@ export default function Profile({ params }: { params: { id: string } }) {
           }
         }
       } catch (err) {
-        console.error('Profile fetch error:', err);
-        setShowError(true);
+        handleApiError(err, () => {
+          console.error('Profile fetch error:', err);
+          setShowError(true);
+        });
       } finally {
         setLoading(false);
       }
@@ -222,7 +226,7 @@ export default function Profile({ params }: { params: { id: string } }) {
     setOpenPasswordDialog(true);
   };
 
-  const handlePasswordSubmit = async (password) => {
+  const handlePasswordSubmit = apiAction(async (password) => {
     try {
       const token = localStorage.getItem('accToken');
       if (!token) {
@@ -236,14 +240,16 @@ export default function Profile({ params }: { params: { id: string } }) {
 
       // Account deleted successfully
     } catch (error) {
-      console.error('Error deleting account:', error?.response?.data?.message);
-      setSeverity('error');
-      setShowError(true);
-      setErrorMessage(
-        error?.response?.data?.message || 'Failed to delete account'
-      );
+      handleApiError(error, () => {
+        console.error('Error deleting account:', error?.response?.data?.message);
+        setSeverity('error');
+        setShowError(true);
+        setErrorMessage(
+          error?.response?.data?.message || 'Failed to delete account'
+        );
+      });
     }
-  };
+  });
 
   const handleDialogOpen = () => setDialogOpen(true);
   const handleDialogClose = () => setDialogOpen(false);
@@ -396,7 +402,7 @@ export default function Profile({ params }: { params: { id: string } }) {
     setErrorMessage('');
   };
 
-  const resetPassword = async () => {
+  const resetPassword = apiAction(async () => {
     setLoading(true);
     try {
       const token = localStorage.getItem('accToken') || '';
@@ -418,14 +424,16 @@ export default function Profile({ params }: { params: { id: string } }) {
         handleClose();
       }
     } catch (error) {
-      console.error('Reset password failed:', error);
-      setShowError(true);
-      setErrorMessage(error);
-      setSeverity('error');
+      handleApiError(error, () => {
+        console.error('Reset password failed:', error);
+        setShowError(true);
+        setErrorMessage(error);
+        setSeverity('error');
+      });
     } finally {
       setLoading(false);
     }
-  };
+  });
 
   const PasswordConfirmationDialog = ({ open, onClose, onSubmit }) => {
     const [password, setPassword] = useState('');

@@ -1,4 +1,5 @@
 'use client';
+import { useApiEffect } from '../../Components/useApiEffect';
 import { useEffect, useState, useRef } from 'react';
 import { generateRJSFSchema } from '../../utils/generateSchemaFromAPI';
 import DynamicForm from '../../Components/DynamicForm';
@@ -49,7 +50,7 @@ export default function Register() {
   const [tenantConfigured, setTenantConfigured] = useState(false);
 
   // First useEffect: Initialize tenant configuration
-  useEffect(() => {
+  useApiEffect(() => {
     const initializeTenant = async () => {
       if (typeof window !== 'undefined') {
         const hostname = window.location.hostname;
@@ -103,6 +104,7 @@ export default function Register() {
             );
           }
         } catch (error) {
+          setLoading(false);
           console.error('Error fetching branding:', error);
           // Fallback for incognito mode or when branding fails
           //remove fallback tenant configuration
@@ -114,7 +116,7 @@ export default function Register() {
   }, []);
 
   // Second useEffect: Fetch schema and other data only after tenant is configured
-  useEffect(() => {
+  useApiEffect(() => {
     const fetchSchema = async () => {
       // Wait for tenant configuration to complete
       if (!tenantConfigured) {

@@ -1,4 +1,5 @@
-import axios from 'axios';
+import axios, { rethrowNetworkError, apiFetch as fetch } from './networkClient';
+
 import { useRouter } from 'next/router';
 import { getBaseUrl } from '../utils/API/APIEndpoints';
 import { getEnvValue } from '@shared-lib';
@@ -58,6 +59,7 @@ export const signin = async ({
     });
     return response?.data;
   } catch (error) {
+    rethrowNetworkError(error);
     console.error('Login error:', error);
     return error;
   }
@@ -75,6 +77,7 @@ export const authenticateLoginUser = async ({
     });
     return response?.data;
   } catch (error) {
+    rethrowNetworkError(error);
     console.error('error in login', error);
     // throw error;
     return error;
@@ -96,6 +99,7 @@ export const readHomeListForm = async (token: string) => {
     });
     return data;
   } catch (err: unknown | any) {
+    rethrowNetworkError(err);
     handleUnauthorizedError(err);
     if (axios.isAxiosError(err)) {
       console.error(
@@ -126,6 +130,7 @@ export const authenticateUser = async ({
 
     return response?.data;
   } catch (error: any) {
+    rethrowNetworkError(error);
     handleUnauthorizedError(error);
     console.error('error in login', error);
     // throw error;
@@ -151,6 +156,7 @@ export const fetchTenantData = async ({
 
     return response?.data;
   } catch (error: any) {
+    rethrowNetworkError(error);
     handleUnauthorizedError(error);
     console.error('Error fetching tenant data:', error);
     return error;
@@ -169,6 +175,7 @@ export const fetchRoleData = async (): Promise<any> => {
 
     return response?.data;
   } catch (error: any) {
+    rethrowNetworkError(error);
     console.error('Error fetching tenant data:', error);
     return error;
   }
@@ -196,6 +203,7 @@ export const getSubroles = async (parentEntityId: string) => {
 
     return await response.json();
   } catch (error) {
+    rethrowNetworkError(error);
     console.error('Failed to fetch subroles:', error);
     throw error;
   }
@@ -227,6 +235,7 @@ export const schemaRead = async (
 
     return response?.data;
   } catch (error: any) {
+    rethrowNetworkError(error);
     if (options.handleUnauthorized !== false) handleUnauthorizedError(error);
     console.error('error in schemaRead', error);
     if (options.throwOnError) throw error;
@@ -258,6 +267,7 @@ export const loginSchemaRead = async (typeVal: string): Promise<any> => {
 
     return response?.data;
   } catch (error: any) {
+    rethrowNetworkError(error);
     handleUnauthorizedError(error);
     console.error('error in loginSchemaRead', error);
     return error;
@@ -285,6 +295,7 @@ export const fetchTermsAndConditions = async (token?: string): Promise<any> => {
 
     return response?.data;
   } catch (error: any) {
+    rethrowNetworkError(error);
     handleUnauthorizedError(error);
     console.error('error in fetchTermsAndConditions', error);
     throw error;
@@ -309,6 +320,7 @@ export const registerUserService = async (requestData: any) => {
     );
     return response.data;
   } catch (error) {
+    rethrowNetworkError(error);
     if (axios.isAxiosError(error)) {
       console.error('Error submitting registration data:', error);
       return error.response;
@@ -331,6 +343,7 @@ export const fetchContentOnUdise = async (udise: string): Promise<any> => {
     });
     return response?.data;
   } catch (error) {
+    rethrowNetworkError(error);
     console.error('error in fetching user details', error);
     return error;
   }
@@ -346,6 +359,7 @@ export const sendOtp = async (requestData: any) => {
     });
     return response.data;
   } catch (error) {
+    rethrowNetworkError(error);
     if (axios.isAxiosError(error)) {
       console.error('Error sending OTP:', error.response?.data);
       return error.response?.data;
@@ -368,6 +382,7 @@ export const sendForgetOtp = async (requestData: any) => {
     );
     return response.data;
   } catch (error) {
+    rethrowNetworkError(error);
     if (axios.isAxiosError(error)) {
       console.error('Error sending OTP:', error.response?.data);
       return error.response?.data;
@@ -389,6 +404,7 @@ export const readIndividualTenantData = async (tenantId: string) => {
     const { data } = await axios.get(apiUrl);
     return data;
   } catch (err: unknown) {
+    rethrowNetworkError(err);
     if (axios.isAxiosError(err)) {
       console.error(
         'Error fetching tenant data:',
@@ -415,6 +431,7 @@ export const verifyOtpService = async (requestData: any) => {
     );
     return response.data;
   } catch (error) {
+    rethrowNetworkError(error);
     if (axios.isAxiosError(error)) {
       console.error('Error resetting password:', error.response?.data);
       return error.response?.data;
@@ -435,6 +452,7 @@ export const resetPassword = async (payload: {
     );
     return response.data;
   } catch (error) {
+    rethrowNetworkError(error);
     console.error('Error during resetPassword API call:', error);
     throw error;
   }
@@ -452,6 +470,7 @@ export const fetchBranding = async (origin?: string) => {
 
     return response?.data;
   } catch (error: any) {
+    rethrowNetworkError(error);
     console.error('Error fetching tenant data:', error);
     return error;
   }

@@ -1,7 +1,9 @@
 // src/services/profileService.ts
+import axios, { rethrowNetworkError, apiFetch as fetch } from './networkClient';
+
 import { getEnvValue, getBaseUrl, getSunbirdBaseUrl } from '@shared-lib';
 import { API_ENDPOINTS } from '../utils/API/APIEndpoints';
-import axios from 'axios';
+
 import { handleUnauthorizedError } from '../utils/Helper';
 interface MyCourseDetailsProps {
   token: string | null;
@@ -30,6 +32,7 @@ export const fetchProfileData = async (userId: string, token: string) => {
     const data = await response.json();
     return data.result?.response || data.result;
   } catch (error: any) {
+    rethrowNetworkError(error);
     handleUnauthorizedError(error);
     console.error('Error fetching profile data:', error);
     return null;
@@ -68,6 +71,7 @@ export const fetchLocationDetails = async (locations: any[]) => {
 
     return responses.filter((item) => item !== null);
   } catch (error) {
+    rethrowNetworkError(error);
     console.error('Error fetching location details:', error);
     return [];
   }
@@ -119,6 +123,7 @@ export const updateProfile = async (
     const data = await response.json();
     return data;
   } catch (error) {
+    rethrowNetworkError(error);
     console.error('Error updating profile:', error);
     throw error;
   }
@@ -144,6 +149,7 @@ export const deleteUser = async () => {
     );
     return response.data; // Return response to be handled in the component
   } catch (error) {
+    rethrowNetworkError(error);
     return error || 'Error verifying OTP';
   }
 };
@@ -174,6 +180,7 @@ export const myCourseDetails = async ({
     );
     return response?.data;
   } catch (error) {
+    rethrowNetworkError(error);
     console.error('error in reset', error);
     throw error;
   }
@@ -205,6 +212,7 @@ export const renderCertificate = async (
 
     return response.data;
   } catch (error) {
+    rethrowNetworkError(error);
     console.error('Error rendering certificate:', error);
     throw error;
   }
@@ -232,6 +240,7 @@ export const deleteUserAccount = async (
     });
     return response.data;
   } catch (error) {
+    rethrowNetworkError(error);
     console.error('Error deleting user account:', error);
     throw error;
   }
@@ -264,6 +273,7 @@ export const resetUserPassword = async (
 
     return { success: true, data };
   } catch (error) {
+    rethrowNetworkError(error);
     console.error('Error resetting password:', error);
     return {
       success: false,

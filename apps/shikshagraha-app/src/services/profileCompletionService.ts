@@ -1,4 +1,5 @@
 import { SHARED_KEYS } from '../constants/sharedKeys';
+import { handleUnauthorizedError, UnauthorizedError } from '../utils/Helper';
 import {
   getAccountFormData,
   getAccountProfile,
@@ -21,9 +22,20 @@ export { hasFlow } from '../utils/profileFields';
 export const isMandatoryProfileComplete = async (): Promise<boolean> => {
   const token = localStorage.getItem(SHARED_KEYS.ACCESS_TOKEN) || '';
   const [form, response] = await Promise.all([
-    readAccountForm({ handleUnauthorized: false, throwOnError: true }),
-    readAccountProfile(token),
-  ]);
+    readAccountForm({ throwOnError: true }).then((form) => {
+      if (handleUnauthorizedError(form)) throw new UnauthorizedError();
+      return form;
+    }),
+    readAccountProfile(token).then((response) => {
+      if (handleUnauthorizedError(undefined, response))
+        throw new UnauthorizedError();
+      return response;
+    }),
+  ]).catch((error) => {
+    if (error instanceof UnauthorizedError) throw error;
+    if (handleUnauthorizedError(error)) throw new UnauthorizedError();
+    throw error;
+  });
   if (
     !form ||
     form instanceof Error ||
@@ -38,6 +50,7 @@ export const isMandatoryProfileComplete = async (): Promise<boolean> => {
   }
   const body = response.status === 404 ? '' : await response.text();
   const data = body.trim() ? JSON.parse(body) : null;
+  if (handleUnauthorizedError(data)) throw new UnauthorizedError();
   if (data?.responseCode && data.responseCode !== 'OK') {
     throw new Error('Could not read the profile.');
   }

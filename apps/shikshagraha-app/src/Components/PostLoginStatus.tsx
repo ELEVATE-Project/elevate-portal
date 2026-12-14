@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { translatePipe } from '../utils/translatePipe';
 import { Alert, Backdrop, CircularProgress, Snackbar } from '@mui/material';
+import { getNetworkState, getServerNetworkState, subscribeNetwork } from '../services/networkService';
 import {
   getPostLoginStatus,
   getServerPostLoginStatus,
@@ -22,11 +23,12 @@ export const usePostLoginStatus = () =>
 export default function PostLoginStatus() {
   const { i18n } = useTranslation();
   const { loading, error } = usePostLoginStatus();
+  const network = useSyncExternalStore(subscribeNetwork, getNetworkState, getServerNetworkState);
   const dismiss = () => setPostLoginStatus({ error: '' });
   return (
     <>
       <Backdrop
-        open={loading}
+        open={loading && network.online}
         sx={{ color: '#FFFFFF', zIndex: (theme) => theme.zIndex.modal + 1 }}
       >
         <CircularProgress
@@ -35,7 +37,7 @@ export default function PostLoginStatus() {
         />
       </Backdrop>
       <Snackbar
-        open={Boolean(error)}
+        open={Boolean(error) && !network.notice}
         autoHideDuration={6000}
         onClose={dismiss}
         anchorOrigin={{ vertical: 'top', horizontal: 'center' }}

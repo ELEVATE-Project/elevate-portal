@@ -1,4 +1,5 @@
 import { schemaRead } from './LoginService';
+import { resetAuthRedirectFlag, UnauthorizedError } from '../utils/Helper';
 import {
   extractMandatoryFields,
   getValue,
@@ -27,6 +28,7 @@ describe('profile completion', () => {
   const originalFetch = global.fetch;
   const fetchProfile = jest.fn();
   beforeEach(() => {
+    resetAuthRedirectFlag();
     localStorage.clear();
     localStorage.setItem('accToken', 'token');
     localStorage.setItem('flow', 'teacher');
@@ -92,7 +94,6 @@ describe('profile completion', () => {
   it('accepts age when all mandatory fields are populated', async () => {
     await expect(isMandatoryProfileComplete()).resolves.toBe(true);
     expect(schemaRead).toHaveBeenCalledWith('teacher', 'registration', {
-      handleUnauthorized: false,
       throwOnError: true,
     });
     expect(fetchProfile).toHaveBeenCalledWith(
@@ -182,12 +183,53 @@ describe('profile completion', () => {
     }
   );
 
-  it.each([401, 500])('rejects a profile API failure (%s)', async (status) => {
-    fetchProfile.mockResolvedValue(profileResponse(undefined, status));
+  it('rejects a profile server failure', async () => {
+    fetchProfile.mockResolvedValue(profileResponse(undefined, 500));
     await expect(isMandatoryProfileComplete()).rejects.toThrow(
       'Could not read the profile'
     );
   });
+
+  it.each(['form', 'profile'])(
+    'handles a %s 401 without waiting for the other request',
+    async (source) => {
+      const originalLocation = window.location;
+      const replace = jest.fn();
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: {
+          origin: originalLocation.origin,
+          hostname: originalLocation.hostname,
+          replace,
+        },
+      });
+      if (source === 'form') {
+        jest
+          .mocked(schemaRead)
+          .mockRejectedValue({ response: { status: 401 } });
+        fetchProfile.mockReturnValue(new Promise(() => undefined));
+      } else {
+        jest.mocked(schemaRead).mockReturnValue(new Promise(() => undefined));
+        fetchProfile.mockResolvedValue(profileResponse(undefined, 401));
+      }
+      try {
+        await expect(isMandatoryProfileComplete()).rejects.toBeInstanceOf(
+          UnauthorizedError
+        );
+        expect(replace).toHaveBeenCalledWith(
+          `${originalLocation.origin}?unAuth=true`
+        );
+        expect(localStorage.length).toBe(1);
+        expect(localStorage.getItem('flow')).toBe('teacher');
+        expect(localStorage.getItem('accToken')).toBeNull();
+      } finally {
+        Object.defineProperty(window, 'location', {
+          configurable: true,
+          value: originalLocation,
+        });
+      }
+    }
+  );
 
   it('rejects a failed form request rather than treating it as an empty schema', async () => {
     jest.mocked(schemaRead).mockRejectedValue(new Error('Offline'));

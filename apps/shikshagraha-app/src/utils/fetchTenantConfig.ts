@@ -1,3 +1,5 @@
+import { rethrowNetworkError, apiFetch as fetch } from '../services/networkClient';
+
 export interface TenantConfig {
   CHANNEL_ID: string;
   CONTENT_FRAMEWORK: string;
@@ -30,7 +32,8 @@ export const fetchTenantConfig = async (tenantId?: string, req?: any): Promise<T
     const { CHANNEL_ID, CONTENT_FRAMEWORK, COLLECTION_FRAMEWORK } = await response.json();
     return { CHANNEL_ID, CONTENT_FRAMEWORK, COLLECTION_FRAMEWORK };
   } catch (error) {
-    console.error("Error fetching tenant config:", error);
+    rethrowNetworkError(error);
+    console.error('Error fetching tenant config:', error);
     return null;
   }
 };

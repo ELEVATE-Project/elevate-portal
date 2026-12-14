@@ -2,11 +2,13 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 //@ts-nocheck
 'use client';
+import { useApiEffect } from '../../Components/useApiEffect';
+import { apiFetch as fetch, handleApiError } from '../../services/networkClient';
 import { Layout, DynamicCard, isRouteDisabled } from '@shared-lib';
 import { SHARED_KEYS } from '../../constants/sharedKeys';
 import { useRouter } from 'next/navigation';
 import { readHomeListForm } from '../../services/LoginService';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   CircularProgress,
   Box,
@@ -45,7 +47,7 @@ export default function Home() {
   const [mounted, setMounted] = useState(false);
 
   // Effects
-  useEffect(() => {
+  useApiEffect(() => {
     setMounted(true);
     initializeHomePage();
   }, [router]);
@@ -222,8 +224,10 @@ export default function Home() {
         window.location.href = url;
       }
     } catch (error) {
-      console.error('Error getting redirect token:', error);
-      window.location.href = url;
+      handleApiError(error, () => {
+        console.error('Error getting redirect token:', error);
+        window.location.href = url;
+      });
     }
   };
 

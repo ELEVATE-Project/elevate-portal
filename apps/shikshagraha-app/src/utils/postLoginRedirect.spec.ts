@@ -1,5 +1,5 @@
 import { waitFor } from '@testing-library/react';
-import { performRedirect } from './Helper';
+import { performRedirect, resetAuthRedirectFlag } from './Helper';
 import { isMandatoryProfileComplete } from '../services/profileCompletionService';
 import {
   getPostLoginStatus,
@@ -16,6 +16,7 @@ describe('post-login redirect', () => {
   const originalFetch = global.fetch;
   let router: AppRouterInstance;
   beforeEach(() => {
+    resetAuthRedirectFlag();
     localStorage.clear();
     window.history.replaceState(null, '', '/');
     router = { replace: jest.fn() } as unknown as AppRouterInstance;
@@ -43,6 +44,40 @@ describe('post-login redirect', () => {
     expect(router.replace).toHaveBeenCalledWith('/terms');
     expect(isMandatoryProfileComplete).not.toHaveBeenCalled();
     expect(getPostLoginStatus().loading).toBe(false);
+  });
+
+  it('stops the shared redirect when the Terms profile lookup returns 401', async () => {
+    enableFlow();
+    localStorage.setItem('has_terms_and_conditions', 'true');
+    global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 401 });
+    const originalLocation = window.location;
+    const replace = jest.fn();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: {
+        origin: originalLocation.origin,
+        hostname: originalLocation.hostname,
+        pathname: '/',
+        replace,
+      },
+    });
+    try {
+      await expect(performRedirect('token', router)).resolves.toBeUndefined();
+      expect(replace).toHaveBeenCalledWith(
+        `${originalLocation.origin}?unAuth=true`
+      );
+      expect(router.replace).not.toHaveBeenCalled();
+      expect(isMandatoryProfileComplete).not.toHaveBeenCalled();
+      expect(localStorage.length).toBe(1);
+      expect(localStorage.getItem('flow')).toBe('teacher');
+      expect(localStorage.getItem('accToken')).toBeNull();
+      expect(getPostLoginStatus().loading).toBe(false);
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
   });
 
   it('does not check profiles without a flow', async () => {
@@ -146,9 +181,7 @@ describe('post-login redirect', () => {
       .mockImplementation(() => undefined);
     try {
       await performRedirect('token', router);
-      expect(getPostLoginStatus().error).toContain(
-        'profileCheckFailed'
-      );
+      expect(getPostLoginStatus().error).toContain('profileCheckFailed');
       expect(getPostLoginStatus().loading).toBe(false);
       expect(router.replace).toHaveBeenCalledWith('/account');
       expect(log).toHaveBeenCalled();
