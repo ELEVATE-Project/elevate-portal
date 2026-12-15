@@ -1,5 +1,6 @@
 import React from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { getNetworkState, refreshNetworkState } from '../../services/networkService';
 import AccountPage from './page';
 import { fetchBranding } from '../../services/LoginService';
 import { readAccountForm } from '../../services/accountService';
@@ -107,5 +108,30 @@ describe('Account schema errors', () => {
     render(<AccountPage />);
     expect(await screen.findByText('Account form')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('prioritizes the offline notice when a pending schema request fails', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+    let online = true;
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
+    let fail!: (error: Error) => void;
+    jest.mocked(readAccountForm).mockReturnValue(new Promise((_resolve, reject) => { fail = reject; }));
+    try {
+      render(<AccountPage />);
+      await waitFor(() => expect(readAccountForm).toHaveBeenCalled());
+      await act(async () => {
+        online = false;
+        fail(new TypeError('Failed to fetch'));
+      });
+      expect(getNetworkState().notice).toBe('offline');
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByText(requestMessage)).toBeNull();
+    } finally {
+      cleanup();
+      online = true;
+      refreshNetworkState();
+      if (descriptor) Object.defineProperty(navigator, 'onLine', descriptor);
+      else delete (navigator as unknown as Record<string, unknown>).onLine;
+    }
   });
 });

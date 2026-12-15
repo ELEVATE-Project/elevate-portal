@@ -157,6 +157,20 @@ describe('central network request guards', () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
+  it('suppresses update errors when connectivity is lost while reading the response body', async () => {
+    let failBody!: (error: Error) => void;
+    const body = new Promise((_resolve, reject) => { failBody = reject; });
+    global.fetch = jest.fn().mockResolvedValue({ json: () => body });
+    const response = await client.apiFetch('/api/profile', { method: 'PATCH' });
+    const genericError = jest.fn();
+    const pending = response.json().catch(error => network.handleApiError(error, genericError));
+    online = false;
+    failBody(new TypeError('Failed to fetch'));
+    await pending;
+    expect(genericError).not.toHaveBeenCalled();
+    expect(network.getNetworkState().notice).toBe('offline');
+  });
+
   it('lets slow Axios requests complete normally', async () => {
     jest.useFakeTimers();
     let finish!: (value: AxiosResponse) => void;

@@ -159,6 +159,10 @@ export function handleApiError<T>(
   onError: () => T
 ): T | undefined {
   if (isNetworkOfflineError(error)) return;
+  // Connectivity may disappear while reading the response body, after the
+  // request wrapper has returned. Give the global offline notice priority.
+  refreshNetworkState();
+  if (!getNetworkState().online) return;
   return onError();
 }
 export function rethrowNetworkError(error: unknown): void {

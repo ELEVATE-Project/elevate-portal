@@ -28,7 +28,7 @@ const CustomMultiSelectWidget = ({
   const { t } = useTranslation();
   const lowerLabel = label?.toLowerCase();
   const isRoleField = lowerLabel === 'sub-role';
-  const helperText = t('fieldRequired', { field: label });
+  const helperText = t('fieldRequired');
 
   // Normalize array of reference objects or primitive string IDs
   const { ids: selectedValues, labelsMap: prefilledLabelsMap } = useMemo(
@@ -274,7 +274,7 @@ const CustomMultiSelectWidget = ({
           }}
         >
           {rawErrors.length > 0
-            ? (rawErrors[0].toLowerCase().includes('required') ? t('fieldRequired', { field: label }) : rawErrors[0])
+            ? (rawErrors[0].toLowerCase().includes('required') ? t('fieldRequired') : rawErrors[0])
             : helperText}
         </FormHelperText>
       )}

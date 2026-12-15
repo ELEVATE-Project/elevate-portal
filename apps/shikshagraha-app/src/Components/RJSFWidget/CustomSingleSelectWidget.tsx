@@ -171,12 +171,12 @@ const CustomSingleSelectWidget = ({
 
     // Show helper text for role field when no value is selected
     if (isRoleField && !selectedId) {
-      return t('fieldRequired', { field: label });
+      return t('fieldRequired');
     }
 
     // Show required field message for other fields when no value is selected
     if (required && !selectedId) {
-      return t('fieldRequired', { field: label });
+      return t('fieldRequired');
     }
 
     return '';
