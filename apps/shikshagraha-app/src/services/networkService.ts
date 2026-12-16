@@ -159,6 +159,16 @@ export function handleApiError<T>(
   onError: () => T
 ): T | undefined {
   if (isNetworkOfflineError(error)) return;
+  // Body reads can fail after the fetch wrapper returns. Suppress only known
+  // transport failures offline; HTTP/business callbacks also perform recovery.
+  refreshNetworkState();
+  const transportError = error as { code?: string; response?: unknown } | null;
+  const isTransportError =
+    !transportError?.response &&
+    (transportError?.code === 'ERR_NETWORK' ||
+      (error instanceof TypeError &&
+        /^(Failed to fetch|Failed to load|Load failed|NetworkError when attempting to fetch resource\.?)$/i.test(error.message)));
+  if (!getNetworkState().online && isTransportError) return;
   return onError();
 }
 export function rethrowNetworkError(error: unknown): void {

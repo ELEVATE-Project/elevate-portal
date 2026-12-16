@@ -2,7 +2,8 @@
 import { useApiEffect } from './useApiEffect';
 import axios, { handleApiError, apiAction, apiFetch as fetch } from '../services/networkClient';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react';
+import { getNetworkState, getServerNetworkState, subscribeNetwork } from '../services/networkService';
 import Form from '@rjsf/mui';
 import validator from '@rjsf/validator-ajv8';
 
@@ -91,6 +92,7 @@ const DynamicForm = ({
   primaryColor,
   secondaryColor,
 }: any) => {
+  const { online: networkOnline } = useSyncExternalStore(subscribeNetwork, getNetworkState, getServerNetworkState);
   const { t, i18n } = useTranslation();
   const activePrimary =
     primaryColor ||
@@ -2249,7 +2251,7 @@ const DynamicForm = ({
 
   return (
     <>
-      {errorMessage && showError && (
+      {networkOnline && errorMessage && showError && (
         <Box sx={{ my: 2 }}>
           <Alert severity={alertSeverity} onClose={() => setShowError(false)}>
             {errorMessage}
@@ -2267,7 +2269,7 @@ const DynamicForm = ({
           variant="filled"
           onClose={() => setShowProfileUpdateSuccess(false)}
         >
-          {t('profileUpdatedSuccessfully')}
+          {t('profileDetailsSavedSuccessfully')}
         </Alert>
       </Snackbar>
       {!isCallSubmitInHandle ? (

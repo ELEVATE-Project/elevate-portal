@@ -2,7 +2,8 @@
 import { useApiEffect } from '../../Components/useApiEffect';
 import { useKeyboardStableHeight } from '../../Components/useKeyboardStableHeight';
 import axios, { handleApiError } from '../../services/networkClient';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { getNetworkState, getServerNetworkState, subscribeNetwork } from '../../services/networkService';
 
 import { generateRJSFSchema } from '../../utils/generateSchemaFromAPI';
 import DynamicForm from '../../Components/DynamicForm';
@@ -34,6 +35,7 @@ import {
 import { getValue } from '../../utils/profileFields';
 
 export default function Register() {
+  const { online } = useSyncExternalStore(subscribeNetwork, getNetworkState, getServerNetworkState);
   const stableHeight = useKeyboardStableHeight();
   const { i18n } = useTranslation();
   const [formSchema, setFormSchema] = useState<any>();
@@ -225,7 +227,7 @@ export default function Register() {
           }
         }
       } catch (err) {
-        console.error('Error fetching user profile for account update:', err);
+        handleApiError(err, () => console.error('Error fetching user profile for account update:', err));
       }
     };
 
@@ -440,7 +442,7 @@ export default function Register() {
               </Box>
             )}
 
-            {!loading && schemaError && (
+            {online && !loading && schemaError && (
               <Alert severity="error">
                 {translatePipe(schemaError, i18n.language)}
               </Alert>

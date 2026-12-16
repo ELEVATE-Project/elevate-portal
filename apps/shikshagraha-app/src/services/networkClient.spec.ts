@@ -157,6 +157,34 @@ describe('central network request guards', () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
+  it('suppresses update errors when connectivity is lost while reading the response body', async () => {
+    let failBody!: (error: Error) => void;
+    const body = new Promise((_resolve, reject) => { failBody = reject; });
+    global.fetch = jest.fn().mockResolvedValue({ json: () => body });
+    const response = await client.apiFetch('/api/profile', { method: 'PATCH' });
+    const genericError = jest.fn();
+    const pending = response.json().catch(error => network.handleApiError(error, genericError));
+    online = false;
+    failBody(new TypeError('Failed to fetch'));
+    await pending;
+    expect(genericError).not.toHaveBeenCalled();
+    expect(network.getNetworkState().notice).toBe('offline');
+  });
+
+  it.each([
+    { response: { status: 404 } },
+    { response: { status: 500 }, code: 'ERR_NETWORK' },
+    new Error('Invalid form schema response.'),
+    new TypeError('Invalid profile data'),
+    new SyntaxError('Unexpected end of JSON input'),
+  ])('keeps recovery callbacks active for non-connectivity errors after going offline', error => {
+    const recover = jest.fn(() => 'recovered');
+    online = false;
+    expect(network.handleApiError(error, recover)).toBe('recovered');
+    expect(recover).toHaveBeenCalledTimes(1);
+    expect(network.getNetworkState().notice).toBe('offline');
+  });
+
   it('lets slow Axios requests complete normally', async () => {
     jest.useFakeTimers();
     let finish!: (value: AxiosResponse) => void;
