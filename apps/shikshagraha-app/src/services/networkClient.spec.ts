@@ -171,6 +171,20 @@ describe('central network request guards', () => {
     expect(network.getNetworkState().notice).toBe('offline');
   });
 
+  it.each([
+    { response: { status: 404 } },
+    { response: { status: 500 }, code: 'ERR_NETWORK' },
+    new Error('Invalid form schema response.'),
+    new TypeError('Invalid profile data'),
+    new SyntaxError('Unexpected end of JSON input'),
+  ])('keeps recovery callbacks active for non-connectivity errors after going offline', error => {
+    const recover = jest.fn(() => 'recovered');
+    online = false;
+    expect(network.handleApiError(error, recover)).toBe('recovered');
+    expect(recover).toHaveBeenCalledTimes(1);
+    expect(network.getNetworkState().notice).toBe('offline');
+  });
+
   it('lets slow Axios requests complete normally', async () => {
     jest.useFakeTimers();
     let finish!: (value: AxiosResponse) => void;

@@ -110,6 +110,33 @@ describe('Account schema errors', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('retains HTTP schema error state while showing only the offline notice', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+    let online = true;
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
+    let fail!: (error: unknown) => void;
+    jest.mocked(readAccountForm).mockReturnValue(new Promise((_resolve, reject) => { fail = reject; }));
+    try {
+      render(<AccountPage />);
+      await waitFor(() => expect(readAccountForm).toHaveBeenCalled());
+      await act(async () => {
+        online = false;
+        fail({ isAxiosError: true, response: { status: 404 } });
+      });
+      expect(getNetworkState().notice).toBe('offline');
+      expect(screen.queryByRole('alert')).toBeNull();
+      act(() => { online = true; refreshNetworkState(); });
+      expect((await screen.findByRole('alert')).textContent).toBe(missingMessage);
+      expect(readAccountForm).toHaveBeenCalledTimes(1);
+    } finally {
+      cleanup();
+      online = true;
+      refreshNetworkState();
+      if (descriptor) Object.defineProperty(navigator, 'onLine', descriptor);
+      else delete (navigator as unknown as Record<string, unknown>).onLine;
+    }
+  });
+
   it('prioritizes the offline notice when a pending schema request fails', async () => {
     const descriptor = Object.getOwnPropertyDescriptor(navigator, 'onLine');
     let online = true;

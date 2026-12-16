@@ -1,6 +1,7 @@
 import { waitFor } from '@testing-library/react';
 import { performRedirect, resetAuthRedirectFlag } from './Helper';
 import { isMandatoryProfileComplete } from '../services/profileCompletionService';
+import { getNetworkState, refreshNetworkState } from '../services/networkService';
 import {
   getPostLoginStatus,
   setPostLoginStatus,
@@ -187,6 +188,32 @@ describe('post-login redirect', () => {
       expect(log).toHaveBeenCalled();
     } finally {
       log.mockRestore();
+    }
+  });
+
+  it('recovers a failed profile check even when connectivity drops before it finishes', async () => {
+    enableFlow();
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+    let online = true;
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
+    let fail!: (error: Error) => void;
+    jest.mocked(isMandatoryProfileComplete).mockReturnValue(new Promise((_resolve, reject) => { fail = reject; }));
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const pending = performRedirect('token', router);
+      await waitFor(() => expect(isMandatoryProfileComplete).toHaveBeenCalled());
+      online = false;
+      fail(new Error('Could not read the profile form'));
+      await pending;
+      expect(getPostLoginStatus()).toMatchObject({ loading: false, error: 'profileCheckFailed' });
+      expect(router.replace).toHaveBeenCalledWith('/account');
+      expect(getNetworkState().notice).toBe('offline');
+    } finally {
+      log.mockRestore();
+      online = true;
+      refreshNetworkState();
+      if (descriptor) Object.defineProperty(navigator, 'onLine', descriptor);
+      else delete (navigator as unknown as Record<string, unknown>).onLine;
     }
   });
 
