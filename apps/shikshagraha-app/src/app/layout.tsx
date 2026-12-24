@@ -21,7 +21,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+	<html lang="en" translate="no" className="notranslate">
       <head>
         <meta name="theme-color" content="#000000" />
         <meta
@@ -31,6 +31,7 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="format-detection" content="telephone=no" />
+        <meta name="google" content="notranslate" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/icons/icon-192x192.png" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -152,6 +153,26 @@ export default function RootLayout({
 									});
 								}
 							} catch(e) {}
+						})();
+						(function() {
+							// Guard against NotFoundError when browser translators (e.g. Google Translate)
+							// wrap React-managed text nodes in <font> elements.
+							if (typeof Node === 'function' && Node.prototype) {
+								var originalRemoveChild = Node.prototype.removeChild;
+								Node.prototype.removeChild = function(child) {
+									if (child && child.parentNode !== this) {
+										return child;
+									}
+									return originalRemoveChild.apply(this, arguments);
+								};
+								var originalInsertBefore = Node.prototype.insertBefore;
+								Node.prototype.insertBefore = function(newNode, referenceNode) {
+									if (referenceNode && referenceNode.parentNode !== this) {
+										return newNode;
+									}
+									return originalInsertBefore.apply(this, arguments);
+								};
+							}
 						})();
 					`,
           }}
